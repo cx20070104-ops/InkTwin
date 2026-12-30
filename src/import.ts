@@ -11,6 +11,7 @@ import {
   type Figure,
   type Progress,
 } from './core.ts'
+import { officeMath } from './math/office.ts'
 import { scan } from './vision.ts'
 import { recognize } from './inference.ts'
 import type { PDFPageProxy } from 'pdfjs-dist'
@@ -37,7 +38,7 @@ export function decodeText(bytes: Uint8Array) {
     return new TextDecoder('gb18030').decode(bytes)
   }
 }
-async function docx(bytes: Uint8Array, figures: Figure[]) {
+async function docx(bytes: Uint8Array, figures: Figure[], notes: Set<string>) {
   const { unzipSync } = await import('fflate')
   let size = 0
   const files = unzipSync(bytes, {
@@ -64,7 +65,10 @@ async function docx(bytes: Uint8Array, figures: Figure[]) {
   const doc = xml('word/document.xml')
   const refs = new Map<string, string>()
   if (files['word/_rels/document.xml.rels']) {
-    for (const rel of xml('word/_rels/document.xml.rels').getElementsByTagNameNS('*', 'Relationship')) {
+    for (const rel of xml('word/_rels/document.xml.rels').getElementsByTagNameNS(
+      '*',
+      'Relationship',
+    )) {
       const value = rel.getAttribute('Target') || ''
       if (rel.getAttribute('TargetMode') !== 'External' && /^(\/word\/)?media\/[^/]+$/.test(value))
         refs.set(rel.getAttribute('Id')!, value.startsWith('/') ? value.slice(1) : 'word/' + value)
@@ -74,6 +78,7 @@ async function docx(bytes: Uint8Array, figures: Figure[]) {
   async function visit(node: Element, depth = 0): Promise<string> {
     if (depth > 100) throw Error('文档嵌套过深。')
     const tag = node.localName
+    if (tag === 'oMathPara' || tag === 'oMath') return officeMath(node, notes)
     if (tag === 't') return node.textContent || ''
     if (tag === 'tab') return '　'
     if (tag === 'br' || tag === 'cr') return '\n'
@@ -90,11 +95,6 @@ async function docx(bytes: Uint8Array, figures: Figure[]) {
     }
     let value = ''
     for (const child of node.children) value += await visit(child, depth + 1)
-    if (tag === 'num') return '(' + value + ')/'
-    if (tag === 'den') return '(' + value + ')'
-    if (tag === 'sup') return '^(' + value + ')'
-    if (tag === 'sub') return '_(' + value + ')'
-    if (tag === 'rad') return '√(' + value + ')'
     if (tag === 'tc') return value.trim() + '　'
     if (tag === 'tr' || tag === 'p') return value.trimEnd() + '\n'
     return value
@@ -194,8 +194,13 @@ async function pdfText(bytes: Uint8Array, figures: Figure[], report: Progress, n
         const data = scan(canvas)
         if (data.lines.length) {
           notes.add('扫描页已按行识别，请核对错字和图形。')
-          if (data.lines.length > 100) throw Error('第 ' + i + ' 页内容过密，请拆分为单页图片后重试。')
-          const text = await recognize(data, (label) => report('PDF 第 ' + i + ' 页 · ' + label), 100)
+          if (data.lines.length > 100)
+            throw Error('第 ' + i + ' 页内容过密，请拆分为单页图片后重试。')
+          const text = await recognize(
+            data,
+            (label) => report('PDF 第 ' + i + ' 页 · ' + label),
+            100,
+          )
           if (text.trim()) result.push(text)
         }
       } else {
@@ -244,16 +249,23 @@ export async function importFile(file: File, report: Progress) {
     notes = new Set<string>()
   const bytes = new Uint8Array(await file.arrayBuffer())
   let text = ''
-  if (/\.docx$/i.test(file.name)) text = await docx(bytes, figures)
-  else if (/\.pdf$/i.test(file.name)) text = await pdfText(bytes, figures, report, notes)
-  else if (/\.(txt|md)$/i.test(file.name)) text = decodeText(bytes)
+  if (/\.docx$/i.test(file.name)) text = await docx(bytes, figures, notes)
+  else if (/\.pdf$/i.test(file.name)) {
+    text = await pdfText(bytes, figures, report, notes)
+    notes.add('请核对公式。选中文稿中的原文，点「公式」可从原 PDF 框选识别。')
+  } else if (/\.(txt|md)$/i.test(file.name)) text = decodeText(bytes)
   else if (/\.doc$/i.test(file.name)) throw Error('旧版 Word 文件请先另存为 DOCX。')
   else throw Error('仅支持 PDF、DOCX、TXT、Markdown 和常见图片。')
   if (!text.trim()) throw Error('没有读到正文。线稿可用“插入图片”加入。')
   if (text.length > MAX_CHARS) throw Error('文稿超过 4 万字符，请拆成几份再导入。')
   if (text.includes('〔图片格式不支持〕')) notes.add('部分图片需要转为 PNG 后重新插入。')
   return {
-    doc: { name, text: text.replace(/\r\n?/g, '\n'), figures } as Sheet,
+    doc: {
+      name,
+      text: text.replace(/\r\n?/g, '\n'),
+      figures,
+      sourcePDF: /\.pdf$/i.test(file.name) ? file : undefined,
+    } as Sheet,
     note: [...notes].join(' '),
   }
 }

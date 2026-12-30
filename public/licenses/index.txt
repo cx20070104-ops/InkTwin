@@ -33,3 +33,10 @@ Lucide  ISC / MIT  lucide.txt
 PDF.js  Apache 2.0  pdfjs-dist.txt
 pdf-lib  MIT  pdf-lib.txt
 fflate  MIT  fflate.txt
+
+公式识别
+Pix2Text-MFR  BreezeDeus  MIT  pix2text-mfr.txt
+https://huggingface.co/breezedeus/pix2text-mfr
+量化版编码器  Brian314  MIT
+https://huggingface.co/Brian314/pix2text-mfr-quantized
+保留原模型的解码器和词表。编码器、解码器以 ONNX 文件分片按需加载。

@@ -10,12 +10,17 @@ import {
   fontFamily,
   MAX_CHARS,
   limit,
+  pageWidth,
+  pageHeight,
   type InkStyle,
   type Base,
   type Settings,
   type Sheet,
   type Figure,
 } from './core.ts'
+import { analyzeMath, readable } from './math/document.ts'
+import { editMath, type TextSelection } from './math/editor.ts'
+import { science } from './math/examples.ts'
 import { paginate, type Page } from './layout.ts'
 import { paint, saveDocument } from './render.ts'
 import { loadProfileModels } from './refine.ts'
@@ -24,7 +29,18 @@ import { imageOptions } from './figure.ts'
 import { demo, demoText } from './demo.ts'
 import { importFile, isPicture, insertPicture } from './import.ts'
 import { learn, loadStyles, manageStyles, compareStyle } from './learn.ts'
-import { toast, progress, busy, dialog, button, content, icons, help, close, confirm } from './ui.ts'
+import {
+  toast,
+  progress,
+  busy,
+  dialog,
+  button,
+  content,
+  icons,
+  help,
+  close,
+  confirm,
+} from './ui.ts'
 
 const input = (id: string) => elm<HTMLInputElement>('#' + id)
 const text = elm<HTMLTextAreaElement>('#text'),
@@ -133,14 +149,25 @@ function manuscript() {
 function refresh() {
   if (ready && doc.text && doc.text !== demoText) void ensureFonts()
   cancelAnimationFrame(frame)
-  pages = paginate(doc, settings)
-  elm('#count').textContent = wordCount(doc.text) + ' 字'
+  const math = analyzeMath(doc.text)
+  pages = paginate(doc, settings, math)
+  elm('#count').textContent = wordCount(readable(doc.text, math)) + ' 字'
+  const status = elm('#math-status')
+  status.hidden = !(math.formulas.length || math.issues.length)
+  status.classList.toggle('issue', !!math.issues.length)
+  status.textContent = math.issues.length
+    ? math.issues.length + ' 条待核对'
+    : math.formulas.length + ' 条公式'
   elm<HTMLButtonElement>('#undo').disabled = !undo.length
   elm<HTMLButtonElement>('#redo').disabled = !redo.length
   const display = elm('#coverage')
   display.hidden = !settings.style
   if (settings.style) {
-    const n = coverage(manuscript(), settings.style)
+    const draft = manuscript()
+    const n = coverage(
+      readable(draft, draft === doc.text ? math : analyzeMath(draft)),
+      settings.style,
+    )
     display.textContent = '原笔迹 ' + n.direct + ' 字 · 其余 ' + n.inferred + ' 字'
   }
   showPage(page)
@@ -220,7 +247,12 @@ function replace(next: Sheet, edit = true) {
 }
 function withReplace(action: () => void) {
   if (changed && doc.text.trim())
-    confirm('替换当前文稿？', '新的内容将替换当前文稿。可以用撤销恢复上一次编辑。', '替换文稿', action)
+    confirm(
+      '替换当前文稿？',
+      '新的内容将替换当前文稿。可以用撤销恢复上一次编辑。',
+      '替换文稿',
+      action,
+    )
   else action()
 }
 elm('#new-doc').onclick = () =>
@@ -234,6 +266,56 @@ elm('#example').onclick = () =>
     replace(demo(), false)
     view('preview')
   })
+elm('#science').onclick = () =>
+  withReplace(() => {
+    replace({ name: '力学与电磁学随记', text: science, figures: [] }, false)
+    view('preview')
+  })
+function formulaDialog(
+  manage = false,
+  selection: TextSelection = { start: text.selectionStart, end: text.selectionEnd },
+) {
+  void ensureFonts()
+  editMath(doc, settings, selection, manage, (value, pos) => {
+    if (value === doc.text) return
+    snapshot()
+    changed = true
+    doc.text = text.value = value
+    text.setSelectionRange(pos, pos)
+    refresh()
+    const idx = pages.findIndex((p) =>
+      p.some(
+        (r) =>
+          r.type !== 'image' && r.formulas && [...r.formulas.values()].some((f) => f.end === pos),
+      ),
+    )
+    if (idx >= 0) showPage(idx, idx !== page)
+    if (innerWidth <= 1150) view('preview')
+  })
+}
+elm('#formula').onclick = () => formulaDialog()
+elm('#math-status').onclick = () => formulaDialog(true)
+paper.ondblclick = (e) => {
+  const rect = elm('canvas', paper)?.getBoundingClientRect()
+  if (!rect) return
+  const x = ((e.clientX - rect.left) * pageWidth) / rect.width,
+    y = ((e.clientY - rect.top) * pageHeight) / rect.height
+  for (const row of pages[page]) {
+    if (row.type === 'image' || !row.formulas) continue
+    for (const [i, f] of row.formulas) {
+      const left = row.x + row.advances.slice(0, i).reduce((a, b) => a + b, 0)
+      if (
+        x >= left &&
+        x <= left + row.advances[i] &&
+        y >= row.y - f.box.top * f.em - 6 &&
+        y <= row.y + f.box.bottom * f.em + 6
+      ) {
+        formulaDialog(false, { start: f.start, end: f.end })
+        return
+      }
+    }
+  }
+}
 function editFigure(item: Figure) {
   imageOptions(item, settings, (updated) => {
     snapshot()
@@ -427,7 +509,8 @@ input('color').onchange = () => {
     .value.slice(1)
     .match(/../g)!
     .map((s) => parseInt(s, 16))
-  if (0.2126 * r + 0.7152 * g + 0.0722 * b > 188) toast('这种墨水在白纸上比较浅，导出前请检查预览。')
+  if (0.2126 * r + 0.7152 * g + 0.0722 * b > 188)
+    toast('这种墨水在白纸上比较浅，导出前请检查预览。')
 }
 input('color').oninput = () => {
   settings.color = input('color').value
@@ -485,7 +568,7 @@ function useStyle(style: InkStyle) {
 }
 elm('#learn').onclick = () => {
   void ensureFonts()
-  learn(useStyle, manuscript())
+  learn(useStyle, manuscript(), undefined, false, settings.base)
 }
 elm('#compare').onclick = () => {
   if (settings.style) compareStyle(settings.style, manuscript(), settings.color, useStyle)
@@ -512,8 +595,21 @@ function formats(open: boolean) {
   elm('#formats').hidden = !open
   elm('#more').setAttribute('aria-expanded', String(open))
 }
-function save(format: 'pdf' | 'png' | 'zip') {
+function save(format: 'pdf' | 'png' | 'zip', acknowledged = false) {
   formats(false)
+  if (!acknowledged) {
+    const issues = analyzeMath(doc.text).issues
+    if (issues.length) {
+      dialog('有 ' + issues.length + ' 条公式待核对', '<p></p>')
+      elm('p', content).textContent = issues[0].message + ' 未能排版的公式会按原文导出。'
+      button('按原文导出', () => {
+        close()
+        save(format, true)
+      })
+      button('检查公式', () => formulaDialog(true), 'primary')
+      return
+    }
+  }
   void busy(async () => {
     if (!ready) throw Error('正在加载字体，请稍候。')
     if (doc.text !== demoText || settings.base !== 'j2' || complete) {

@@ -12,6 +12,8 @@ import {
   errorText,
   loadBase,
   type InkStyle,
+  type TuneReport,
+  type Base,
 } from './core.ts'
 import { dialog, button, actions, close, content, feedback, icons, toast } from './ui.ts'
 import { sampleImage } from './import.ts'
@@ -19,8 +21,28 @@ import { extractPractice, practice as extendedPrompt } from './practice.ts'
 import { recognize, stopInference } from './inference.ts'
 import { evenRows, scan, extract, splitPositions, bounds, type Glyph, type Scan } from './vision.ts'
 import { loadProfileModels, hasLocalQwen, tuneSplit } from './refine.ts'
-import { adapt, glyph, square, personalize, distinctHan, type Refinement } from './style.ts'
+import { adapt, glyph, square, distinctHan, type Refinement } from './style.ts'
+import { buildProfile } from './math/profile.ts'
+import { symbolSet } from './math/symbols.ts'
+import { mathSplit, specimen } from './math/fit.ts'
+import { startingPen } from './math/draw.ts'
+import { analyzeMath, formulaLetters, readable } from './math/document.ts'
 
+function decision(row: TuneReport['history'][number]) {
+  if (row.accepted) return '保留'
+  const reason = row.reason
+  if (!reason) return '回退'
+  return (
+    '回退 · ' +
+    ({
+      'no-gain': '改善不足',
+      density: '墨量偏差',
+      shape: '笔形偏差',
+      chamfer: '笔距增大',
+      ssim: '结构偏差',
+    }[reason] || '未达标准')
+  )
+}
 const stored = new WeakSet<InkStyle>()
 type Saved = Omit<InkStyle, 'variants'> & { variants: Record<string, Blob[]> }
 function database<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T>) {
@@ -45,8 +67,14 @@ function database<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBR
 }
 async function persist(style: InkStyle) {
   const data: Saved = { ...style, variants: {} }
-  for (const [c, imgs] of Object.entries(style.variants))
-    data.variants[c] = await Promise.all(imgs.map((im) => canvasBlob(im)))
+  const entries = Object.entries(style.variants)
+  for (let start = 0; start < entries.length; start += 18) {
+    const batch = entries.slice(start, start + 18)
+    const images = await Promise.all(
+      batch.map(([, imgs]) => Promise.all(imgs.map((im) => canvasBlob(im)))),
+    )
+    batch.forEach(([c], i) => (data.variants[c] = images[i]))
+  }
   await database('readwrite', (store) => store.put(data))
   stored.add(style)
 }
@@ -220,12 +248,7 @@ function auditDetails(style: InkStyle, use: Use) {
         '<thead><tr><th>轮次</th><th>分区误差</th><th>综合误差</th><th>决策</th></tr></thead><tbody></tbody>'
       for (const r of tuning.history) {
         const tr = table.tBodies[0].insertRow()
-        for (const v of [
-          String(r.round),
-          r.density.toFixed(5),
-          r.score.toFixed(5),
-          r.accepted ? '保留' : '回退',
-        ])
+        for (const v of [String(r.round), r.density.toFixed(5), r.score.toFixed(5), decision(r)])
           tr.insertCell().textContent = v
         if (tuning.selected === r.round) tr.className = 'selected'
       }
@@ -318,10 +341,104 @@ function auditDetails(style: InkStyle, use: Use) {
     row,
   )
 }
+function showSymbolAudit(style: InkStyle, use: Use) {
+  const n = Object.keys(style.variants).filter((c) => symbolSet.includes(c)).length
+  if (!n) return
+  const panel = document.createElement('div')
+  panel.className = 'audit'
+  panel.id = 'symbol-audit'
+  const label = document.createElement('p')
+  label.className = 'hint'
+  panel.append(label)
+  label.textContent = '已采集 ' + n + ' 种公式符号。写过的符号直接使用原笔迹。'
+  elm('#compare-info').after(panel)
+  const math = style.math
+  if (!math) return
+  const { tuning, audit } = math
+  const avg = (key: 'before' | 'after') =>
+    audit.reduce((v, item) => v + item[key], 0) / audit.length
+  const before = avg('before'),
+    after = avg('after')
+  const adopted = tuning.selected ? '采用第 ' + tuning.selected + ' 轮' : '全部回退'
+  label.textContent +=
+    ' 公式笔形校准 ' +
+    tuning.history.length +
+    ' 轮，' +
+    adopted +
+    '。独立自测 ' +
+    audit.length +
+    ' 种符号，综合误差从 ' +
+    before.toFixed(4) +
+    ' 变为 ' +
+    after.toFixed(4) +
+    '，越小越好。'
+  if (math.disabled) label.textContent += ' 当前使用校准前的笔形。'
+  if (after > before) {
+    panel.classList.add('caution')
+    label.textContent += ' 自测未改善，请对照后选择。'
+  }
+  const detail = document.createElement('details')
+  detail.innerHTML =
+    '<summary>查看公式校准与逐字对照</summary><p class="hint"></p><table><thead><tr><th>轮次</th><th>墨量</th><th>笔形</th><th>综合</th><th>决策</th></tr></thead><tbody></tbody></table><table><thead><tr><th>符号</th><th>原笔迹</th><th>校准前</th><th>校准后</th></tr></thead><tbody></tbody></table>'
+  const [rounds, letters] = detail.querySelectorAll('tbody')
+  elm('p', detail).textContent =
+    tuning.train +
+    ' 种符号学习笔宽、斜度、宽度与旋转，' +
+    tuning.validation +
+    ' 种逐轮验证。墨量和笔形误差越低越好。任一项超限，或综合误差改善不足，就会回退。自测符号不参与学习和选轮。'
+  for (const r of tuning.history) {
+    const line = rounds.insertRow()
+    if (r.round === tuning.selected) line.className = 'selected'
+    for (const value of [
+      String(r.round),
+      r.density.toFixed(4),
+      r.shape?.toFixed(4) ?? '—',
+      r.score.toFixed(4),
+      decision(r),
+    ])
+      line.insertCell().textContent = value
+  }
+  for (const a of audit) {
+    const line = letters.insertRow()
+    line.insertCell().textContent = a.char
+    line.insertCell().append(square(style.variants[a.char][0], 108))
+    for (const [src, v] of [
+      [a.initial, a.before],
+      [a.prediction, a.after],
+    ] as const) {
+      const im = document.createElement('img')
+      im.alt = a.char + ' 的预测'
+      im.src = src
+      line.insertCell().append(im, document.createTextNode(v.toFixed(4)))
+    }
+  }
+  panel.append(detail)
+  if (tuning.selected)
+    button(
+      math.disabled ? '应用公式校准结果' : '恢复公式校准前',
+      async () => {
+        const next = { ...math, disabled: !math.disabled }
+        panel.inert = true
+        try {
+          if (stored.has(style)) await persist({ ...style, math: next })
+          style.math = next
+          if (panel.isConnected) {
+            close()
+            use(style)
+          }
+        } catch {
+          panel.inert = false
+          feedback('保存变更失败，请重试。')
+        }
+      },
+      'link small',
+      panel,
+    )
+}
 export function compareStyle(style: InkStyle, text: string, ink: string, use: Use) {
   dialog(
     '对照字迹',
-    '<p id="compare-info"></p><label for="compare-input">试写文字</label><input class="text-input" id="compare-input" placeholder="输入最多 8 个汉字、字母或数字" maxlength="16"><p class="hint">上排是基础字形，下排是应用个人字迹的结果。原笔迹取自样本，推断字由模型调整，未采集的字母和数字沿用基础字体。</p><div class="compare-list"></div><p class="hint">补写会保留本次样本，生成一份新的字迹。原来的版本仍可使用。</p>',
+    '<p id="compare-info"></p><label for="compare-input">试写文字</label><input class="text-input" id="compare-input" placeholder="输入最多 8 个汉字、字母或符号" maxlength="16"><p class="hint">上排是基础字形，下排是个人字迹。写过的字直接使用原笔迹，没写过的汉字由模型推断。数字和字母显示公式里的笔形。</p><div class="compare-list"></div><p class="hint">补写会保留本次样本，生成一份新的字迹。原来的版本仍可使用。</p>',
     true,
   )
   elm('#compare-info').textContent =
@@ -330,7 +447,7 @@ export function compareStyle(style: InkStyle, text: string, ink: string, use: Us
     bases[style.base] +
     ' · ' +
     (style.mode === 'deep' ? 'DINOv2 Base + ' : '') +
-    'InkTwin FlowNet' +
+    (Object.keys(style.variants).some(han) ? 'InkTwin FlowNet' : '公式笔形') +
     (style.code ? ' + Transfer' : '') +
     (style.refinement
       ? style.refinement.disabled
@@ -346,10 +463,11 @@ export function compareStyle(style: InkStyle, text: string, ink: string, use: Us
                 : ' · Qwen 蒸馏版'
       : '')
   auditDetails(style, use)
+  showSymbolAudit(style, use)
   const field = elm<HTMLInputElement>('#compare-input')
   const list = elm('.compare-list')
-  const letters = (s: string) => chars(s).filter((c) => han(c) || /[a-zA-Z0-9]/.test(c))
-  const pool = [...new Set(letters(text))]
+  const letters = (s: string) => chars(s).filter((c) => han(c) || symbolSet.includes(c))
+  const pool = [...new Set(letters(readable(text, analyzeMath(text))))]
   const written = Object.keys(style.variants)
   const novel = pool.filter((c) => han(c) && !style.variants[c])
   const seen = [...new Set([...pool.filter((c) => style.variants[c]), ...written])].slice(0, 4)
@@ -361,17 +479,28 @@ export function compareStyle(style: InkStyle, text: string, ink: string, use: Us
     for (const ch of letters(field.value).slice(0, 8)) {
       const tile = document.createElement('div')
       const origin = document.createElement('span')
-      const source = square(glyph(ch, style.base), 112)
+      const mathSymbol = symbolSet.includes(ch)
+      const source = mathSymbol
+        ? specimen(ch, startingPen(style), 112)
+        : square(glyph(ch, style.base), 112)
       const g = ctx(112, 112)
       const direct = !!style.variants[ch]
       if (direct || han(ch)) g.drawImage(adapt(ch, style, ink, 0), 0, 0)
-      else {
+      else if (mathSymbol && style.math && !style.math.disabled) {
+        g.drawImage(specimen(ch, style.math.params, 112), 0, 0)
+      } else {
         g.drawImage(source, 0, 0)
         g.globalCompositeOperation = 'source-in'
         g.fillStyle = ink
         g.fillRect(0, 0, 112, 112)
       }
-      origin.textContent = direct ? '原笔迹' : han(ch) ? '推断' : '基础'
+      origin.textContent = direct
+        ? '原笔迹'
+        : han(ch)
+          ? '推断'
+          : style.math?.tuning.selected && !style.math.disabled
+            ? '校准'
+            : '基础'
       if (direct) origin.className = 'original'
       tile.append(document.createTextNode(ch), source, g.canvas, origin)
       list.append(tile)
@@ -383,9 +512,16 @@ export function compareStyle(style: InkStyle, text: string, ink: string, use: Us
   field.addEventListener('compositionend', update)
   update()
   button('关闭', close)
+  button('补写符号', () => learn(use, text, style, true), 'link small')
   button('补写常用字', () => learn(use, text, style), 'primary')
 }
-export function learn(use: Use, text: string, previous?: InkStyle) {
+export function learn(
+  use: Use,
+  text: string,
+  previous?: InkStyle,
+  symbolsFirst = false,
+  base: Base = previous?.base ?? 'j2',
+) {
   let chosen: Glyph[] = previous
     ? Object.entries(previous.variants).flatMap(([char, bitmaps]) =>
         bitmaps.map((bitmap) => ({ char, bitmap })),
@@ -403,19 +539,24 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
       ...chars(extendedPrompt),
     ]),
   ]
-  const targets = previous
+  const hanTargets = previous
     ? allTargets
         .filter((c) => !previous.variants[c])
         .concat(allTargets.filter((c) => !!previous.variants[c]))
         .slice(0, 48)
     : allTargets.slice(0, 48)
+  const needed = [
+    ...new Set(formulaLetters(analyzeMath(text)).filter((c) => symbolSet.includes(c))),
+  ]
+  const formulaTargets = [...new Set([...needed, ...symbolSet])]
   let example = previous ? previous.name.slice(0, 19) + ' · 补写' : '我的字迹'
   let backToLines: (() => void) | undefined
   const tabs =
-    '<div class="learn-tabs"><button id="upload-tab"><i data-lucide="upload"></i>上传样本</button><button id="pad-tab"><i data-lucide="pen-line"></i>直接手写</button></div>'
+    '<div class="learn-tabs"><button id="upload-tab"><i data-lucide="upload"></i>上传样本</button><button id="pad-tab"><i data-lucide="pen-line"></i>直接手写</button><button id="symbol-tab">公式符号</button></div>'
   function tab(active: string) {
     elm('#upload-tab').onclick = start
-    elm('#pad-tab').onclick = pad
+    elm('#pad-tab').onclick = () => pad()
+    elm('#symbol-tab').onclick = () => pad(true)
     elm('#' + active + '-tab').classList.add('active')
     if (chosen.length) button('查看已采集的 ' + chosen.length + ' 个字', review)
   }
@@ -447,7 +588,7 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
           const recommended = reference.innerText !== suggested
           reference.innerText = recommended
             ? suggested
-            : targets
+            : hanTargets
                 .join('')
                 .match(/.{1,8}/gu)!
                 .join('\n')
@@ -722,14 +863,43 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
       void ocr()
     }
   }
-  function pad() {
+  function pad(symbols = false) {
+    const targets = symbols ? formulaTargets : hanTargets
     backToLines = undefined
     dialog(
       '学习我的字迹',
       tabs +
         '<p>按照提示写字。优先采集文稿中常用的字，也可以点「跳过」换字。</p><div class="pad"><canvas width="440" height="440" aria-label="手写采集区域"></canvas><div><b id="prompt"></b><span class="hint" id="step"></span><button class="outline" id="erase">重写</button><button id="skip">跳过</button></div></div><p class="hint" id="pad-count"></p>',
     )
-    tab('pad')
+    tab(symbols ? 'symbol' : 'pad')
+    if (symbols) {
+      const intro = elm('#content p')
+      intro.textContent = '按提示写数字、字母和运算符，或选一个符号直接写。写满 8 种就能逐轮校准。'
+      const block = document.createElement('div')
+      block.className = 'symbol-collection'
+      block.innerHTML =
+        '<div class="sheet-actions"><a download="InkTwin-公式A.pdf" href="./symbols-A.pdf">A 数字与字母</a><a download="InkTwin-公式B.pdf" href="./symbols-B.pdf">B 希腊字母与符号</a><button class="link small" id="symbol-import">导入采集纸</button><input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.bmp" id="symbol-file" hidden></div><label for="symbol-select">选择要写的符号</label><select class="text-input" id="symbol-select"></select>'
+      intro.after(block)
+      const upload = elm<HTMLInputElement>('#symbol-file')
+      elm('#symbol-import').onclick = () => upload.click()
+      upload.onchange = () => {
+        if (upload.files?.[0]) void load(upload.files[0], 1, true)
+      }
+      const select = elm<HTMLSelectElement>('#symbol-select')
+      for (const c of targets)
+        select.add(
+          new Option(
+            c +
+              (needed.includes(c) ? '　文稿用到' : '') +
+              (chosen.some((g) => g.char === c) ? '　已写' : ''),
+            c,
+          ),
+        )
+      select.onchange = () => {
+        i = select.selectedIndex
+        reset()
+      }
+    }
     let i = targets.findIndex((c) => !chosen.some((t) => t.char === c))
     if (i < 0) i = 0
     const pad = elm<HTMLCanvasElement>('.pad canvas'),
@@ -739,8 +909,23 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
       active = false
       g.clearRect(0, 0, 440, 440)
       elm('#prompt').textContent = targets[i]
+      if (symbols) elm<HTMLSelectElement>('#symbol-select').selectedIndex = i
       elm('#step').textContent = i + 1 + ' / ' + targets.length
       elm('#pad-count').textContent = '已采集 ' + chosen.length + ' 个字，建议写 8 个或更多。'
+      if (symbols) {
+        const n = new Set(chosen.filter((g) => symbolSet.includes(g.char)).map((g) => g.char))
+        elm('#pad-count').textContent =
+          '已采集 ' +
+          n.size +
+          ' 种符号' +
+          (needed.length
+            ? ' · 文稿中 ' +
+              needed.filter((c) => n.has(c)).length +
+              ' / ' +
+              needed.length +
+              ' 种已有原笔迹'
+            : '')
+      }
     }
     function next() {
       i = (i + 1) % targets.length
@@ -748,7 +933,10 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
     }
     function xy(e: PointerEvent) {
       const r = pad.getBoundingClientRect()
-      return [((e.clientX - r.left) / r.width) * 440, ((e.clientY - r.top) / r.height) * 440] as const
+      return [
+        ((e.clientX - r.left) / r.width) * 440,
+        ((e.clientY - r.top) / r.height) * 440,
+      ] as const
     }
     pad.onpointerdown = (e) => {
       if (active) return
@@ -811,7 +999,7 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
     const ctl = new AbortController()
     dialog(
       '学习字迹',
-      '<p>点击下方字形可排除错字或残缺的笔画。标点不单独采集。</p><div class="sample-grid"></div><div class="hrow"><span id="selected" class="hint"></span><button id="add-more" class="link">继续采集</button></div><label for="style-name">字迹名称</label><input id="style-name" maxlength="24" class="text-input"><label class="check"><input type="checkbox" id="deep">使用 DINOv2 视觉大模型对比字形结构（额外下载约 91 MB，推荐电脑使用）</label><label class="check"><input type="checkbox" id="remember">把字形和风格参数保存在此浏览器中</label><p class="hint">未采集的汉字将根据样本推断笔形。样本越少，结果越接近基础字体。</p><div role="status" id="log" hidden></div>',
+      '<p>点击下方字形可排除错字或残缺的笔画。</p><div class="sample-grid"></div><div class="hrow"><span id="selected" class="hint"></span><button id="add-more" class="link">继续采集</button></div><label for="style-name">字迹名称</label><input id="style-name" maxlength="24" class="text-input"><label class="check"><input type="checkbox" id="deep">使用 DINOv2 视觉大模型对比字形结构（额外下载约 91 MB，推荐电脑使用）</label><label class="check"><input type="checkbox" id="remember">把字形和风格参数保存在此浏览器中</label><p class="hint">未采集的汉字将根据样本推断笔形。样本越少，结果越接近基础字体。</p><div role="status" id="log" hidden></div>',
       true,
       () => {
         ctl.abort()
@@ -825,6 +1013,10 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
     controls.innerHTML =
       '<label for="refinement">未采集汉字</label><div class="select-wrap"><select id="refinement" aria-describedby="refine-note"><option value="off">标准推断</option><option value="student">笔画增强 · Qwen 蒸馏版</option></select><i data-lucide="chevron-down"></i></div><p class="hint" id="refine-note"></p>'
     name.after(controls)
+    const symbolInfo = document.createElement('p')
+    symbolInfo.className = 'hint'
+    symbolInfo.id = 'symbol-info'
+    controls.after(symbolInfo)
     icons()
     const engine = elm<HTMLSelectElement>('#refinement')
     engine.add(new Option('个人校准 · Qwen 蒸馏版', 'calibrated'))
@@ -843,6 +1035,30 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
     function count() {
       elm('#selected').textContent = '已选 ' + active.size + ' / ' + chosen.length + ' 个字'
       const n = distinctHan([...active]).length
+      controls.hidden = n === 0
+      const deep = elm<HTMLInputElement>('#deep')
+      deep.closest('label')!.hidden = n === 0
+      if (!n) deep.checked = false
+      const symbols = new Set([...active].map((x) => x.char).filter((c) => symbolSet.includes(c)))
+        .size
+      symbolInfo.hidden = symbols === 0
+      if (symbols >= 8) {
+        const groups = mathSplit(symbols)
+        symbolInfo.textContent =
+          '公式笔形将在浏览器里校准。' +
+          groups.train.length +
+          ' 种符号学习，' +
+          groups.valid.length +
+          ' 种逐轮验证，另留 ' +
+          groups.audit.length +
+          ' 种自测。'
+      } else
+        symbolInfo.textContent =
+          '已采集 ' +
+          symbols +
+          ' 种公式符号，写过的直接复用。再写 ' +
+          (8 - symbols) +
+          ' 种可以校准笔宽和倾斜。'
       const enough = n >= 16
       for (const option of Array.from(engine.options))
         if (option.value !== 'off')
@@ -926,7 +1142,7 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
         report('准备字形中…')
         try {
           await tick()
-          const style = await personalize(
+          const style = await buildProfile(
             chosen.filter((g) => active.has(g)),
             name.value.trim() || '我的字迹',
             deep ? 'deep' : 'quick',
@@ -936,10 +1152,13 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
             },
             engine.value as Refinement,
             ctl.signal,
+            previous,
+            base,
           )
           if (ctl.signal.aborted) return
           let note =
             '已应用「' + style.name + '」，共 ' + Object.keys(style.variants).length + ' 种字形。'
+          if (style.math) note += '点「对照字迹」查看公式自测。'
           if (style.check)
             note +=
               style.check.refined >= style.check.transfer
@@ -970,6 +1189,7 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
       'primary',
     )
   }
-  if (previous) pad()
+  if (symbolsFirst) pad(true)
+  else if (previous) pad()
   else start()
 }

@@ -15,6 +15,9 @@
     "test:browser": "node tests/browser.mjs",
     "test:transfer": "node tests/transfer.mjs",
     "test:personal": "node tests/personal.mjs",
+    "test:math": "node tests/math.mjs",
+    "test:mixed": "node tests/mixed.mjs",
+    "test:symbols": "node tests/symbols.mjs",
     "test:practice": "node tests/practice.mjs",
     "test:calibration": "INKTWIN_ENGINE=calibrated node tests/personal.mjs"
   },

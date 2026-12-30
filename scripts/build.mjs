@@ -9,6 +9,11 @@ const files = '.local/assets/ready'
 const exists = async (file) => !!(await stat(file).catch(() => null))
 const required = [
   'ocr-0.bin',
+  'mfrenc-0.bin',
+  'mfrenc-1.bin',
+  'mfrdec-0.bin',
+  'mfrdec-1.bin',
+  'formula-tokens.json',
   'det-0.bin',
   'dict.json',
   'j2.woff2',
@@ -17,7 +22,8 @@ const required = [
   'j8.woff2',
   ...Array.from({ length: 6 }, (_, i) => 'dino-' + i + '.bin'),
 ]
-if ((await Promise.all(required.map((f) => exists(files + '/' + f)))).includes(false)) await assets()
+if ((await Promise.all(required.map((f) => exists(files + '/' + f)))).includes(false))
+  await assets()
 const options = {
   entryPoints: { app: 'src/app.ts', worker: 'src/worker.ts' },
   target: 'es2022',
@@ -70,7 +76,13 @@ if (
     'build/pdf.renderer.min.mjs',
   ])
     await copy('node_modules/pdfjs-dist/' + path, basename(path))
-  for (const mod of ['@fontsource-variable/host-grotesk', 'lucide', 'pdfjs-dist', 'pdf-lib', 'fflate'])
+  for (const mod of [
+    '@fontsource-variable/host-grotesk',
+    'lucide',
+    'pdfjs-dist',
+    'pdf-lib',
+    'fflate',
+  ])
     await copy(
       'node_modules/' + mod + '/LICENSE' + (mod === 'pdf-lib' ? '.md' : ''),
       'licenses/' + basename(mod) + '.txt',

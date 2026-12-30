@@ -8,7 +8,7 @@
     <title>InkTwin · 你的手写文稿工作台</title>
     <meta
       name="description"
-      content="在浏览器中学习你的字迹，把 PDF、Word、文字和线稿转成手写文档，预览后导出 PDF 或图片。"
+      content="在浏览器中学习你的字迹，把 PDF、Word、数学公式和线稿转成手写文档，预览后导出 PDF 或图片。"
     />
     <meta name="theme-color" content="#ffffff" />
     <meta property="og:title" content="InkTwin · 你的手写文稿工作台" />
@@ -36,7 +36,8 @@
         </h1>
         <div class="divider"></div>
         <label class="doc-title" for="doc-name" title="编辑文稿名称"
-          ><span class="doc-caption">文稿名称</span><input id="doc-name" maxlength="72" aria-label="文稿名称" value="植物的光合作用" /><i
+          ><span class="doc-caption">文稿名称</span
+          ><input id="doc-name" maxlength="72" aria-label="文稿名称" value="植物的光合作用" /><i
             data-lucide="pencil"
           ></i
         ></label>
@@ -84,7 +85,12 @@
             <div class="edit-head">
               <label for="text">文稿内容</label>
               <div class="flex"></div>
-              <button class="link small" id="insert"><i data-lucide="image-plus"></i>插入图片</button>
+              <button class="link small" id="formula" title="插入、编辑或识别公式">
+                <i data-lucide="sigma"></i>公式
+              </button>
+              <button class="link small" id="insert">
+                <i data-lucide="image-plus"></i>插入图片
+              </button>
               <input
                 type="file"
                 id="image-file"
@@ -101,7 +107,13 @@
                 maxlength="40000"
               ></textarea>
               <div class="edit-foot">
-                <span id="count"></span>
+                <span id="count"></span
+                ><button
+                  id="math-status"
+                  class="small link"
+                  title="查看或编辑文稿中的公式"
+                  hidden
+                ></button>
                 <div class="flex"></div>
                 <button class="icon" id="undo" aria-label="撤销" title="撤销">
                   <i data-lucide="undo-2"></i>
@@ -112,16 +124,21 @@
               </div>
             </div>
             <div class="figures" id="figures"></div>
-            <button class="small muted" id="example">
-              <i data-lucide="book-open-text"></i>载入示例文稿
-            </button>
+            <div class="example-row">
+              <button class="small muted" id="example">
+                <i data-lucide="book-open-text"></i>载入示例文稿
+              </button>
+              <button class="small muted" id="science"><i data-lucide="sigma"></i>理科示例</button>
+            </div>
           </aside>
           <div class="preview" id="preview">
             <div class="preview-head">
               <h2>手写预览</h2>
               <div class="flex"></div>
               <div class="zoom">
-                <button id="minus" class="icon" aria-label="缩小"><i data-lucide="minus"></i></button>
+                <button id="minus" class="icon" aria-label="缩小">
+                  <i data-lucide="minus"></i>
+                </button>
                 <button id="zoom-value" title="恢复默认缩放" aria-label="恢复默认缩放">100%</button>
                 <button id="plus" class="icon" aria-label="放大"><i data-lucide="plus"></i></button>
                 <span class="vr"></span
@@ -206,7 +223,9 @@
                   ><input id="margin" type="range" min="46" max="140" step="2" />
                 </div>
                 <label class="check"><input type="checkbox" id="align" />正文居中</label>
-                <button id="shuffle" class="outline"><i data-lucide="shuffle"></i>换一版笔迹变化</button>
+                <button id="shuffle" class="outline">
+                  <i data-lucide="shuffle"></i>换一版笔迹变化
+                </button>
               </details>
             </div>
           </aside>

@@ -1,4 +1,5 @@
 import { ctx, crop, limit, median, chars, random, type Box } from './core.ts'
+import { symbolSet } from './math/symbols.ts'
 export type Line = Box & {
   text: string
   confidence?: number
@@ -52,7 +53,10 @@ export function isolate(src: HTMLCanvasElement, threshold = 24, destripe = true)
         l = Math.max(0, x - radius),
         r = Math.min(w, x + radius + 1)
       const local =
-        (sat[b * (w + 1) + r] + sat[t * (w + 1) + l] - sat[t * (w + 1) + r] - sat[b * (w + 1) + l]) /
+        (sat[b * (w + 1) + r] +
+          sat[t * (w + 1) + l] -
+          sat[t * (w + 1) + r] -
+          sat[b * (w + 1) + l]) /
         ((r - l) * (b - t))
       const contrast = Math.max(local - lum[i], (local > 120 ? 160 : 100) - lum[i])
       mask[i] = limit(Math.round((contrast - threshold) * 5.6), 0, 255)
@@ -140,7 +144,12 @@ export function evenRows(data: Scan, n: number) {
   const lines: Line[] = []
   for (let r = 0; r < n; r++) {
     const y = rect.y + Math.round((rect.h * r) / n)
-    const row = bounds(data.mask, w, { x: 0, y, w, h: rect.y + Math.round((rect.h * (r + 1)) / n) - y })
+    const row = bounds(data.mask, w, {
+      x: 0,
+      y,
+      w,
+      h: rect.y + Math.round((rect.h * (r + 1)) / n) - y,
+    })
     if (row) lines.push({ ...row, text: '', active: true })
   }
   return lines
@@ -204,10 +213,18 @@ export function extract(data: Scan, line: Line): Glyph[] {
       w: edges[i + 1] - edges[i],
       h: line.h,
     })
-    if (!box || !/[a-zA-Z0-9\p{Script=Han}]/u.test(letters[i])) continue
+    if (
+      !box ||
+      !(
+        /[\p{Script=Han}]/u.test(letters[i]) ||
+        symbolSet.includes(letters[i]) ||
+        letters[i] === '-'
+      )
+    )
+      continue
     if (box.w < 2 || box.h < 2) continue
     const bitmap = crop(ink, box, Math.min(1, 120 / Math.max(box.w, box.h)))
-    result.push({ char: letters[i], bitmap })
+    result.push({ char: letters[i] === '-' ? '−' : letters[i], bitmap })
   }
   return result
 }
@@ -225,8 +242,10 @@ export function sketch(src: HTMLCanvasElement, color: string, weight = 0) {
       const i = (y * w + x) * 4
       const a = x / amplitude,
         b = y / amplitude
-      const sx = x + (Math.sin(b * 0.064 + a * 0.027) + Math.cos(b * 0.16 - a * 0.11) * 0.34) * amplitude
-      const sy = y + (Math.cos(a * 0.055 + b * 0.033) + Math.sin(a * 0.18 - b * 0.13) * 0.4) * amplitude
+      const sx =
+        x + (Math.sin(b * 0.064 + a * 0.027) + Math.cos(b * 0.16 - a * 0.11) * 0.34) * amplitude
+      const sy =
+        y + (Math.cos(a * 0.055 + b * 0.033) + Math.sin(a * 0.18 - b * 0.13) * 0.4) * amplitude
       const lx = Math.floor(sx),
         ly = Math.floor(sy),
         dx = sx - lx,

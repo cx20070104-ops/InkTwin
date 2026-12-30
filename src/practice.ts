@@ -2,6 +2,7 @@
 // the top left even if the camera has turned the page by 90 or 180 degrees.
 import { ctx, crop } from './core.ts'
 import { bounds, isolate, type Glyph } from './vision.ts'
+import { sheetA, sheetB } from './math/symbols.ts'
 export const practice =
   '春风吹过山间小路\n白云映在碧水中央\n午后阳光穿透树叶\n我用蓝笔记录今天\n窗外飞鸟掠向远方\n星月相伴静夜安宁'
 const letters = Array.from(practice.replaceAll('\n', ''))
@@ -70,7 +71,8 @@ function markers(src: HTMLCanvasElement) {
   }
   return found.sort((a, b) => b.area - a.area).slice(0, 20)
 }
-const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+const cross = (a: Point, b: Point, c: Point) =>
+  (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
 function corners(src: HTMLCanvasElement) {
   const list = markers(src)
@@ -83,7 +85,8 @@ function corners(src: HTMLCanvasElement) {
         for (const d of rest) {
           const twiceArea = cross(a, b, c) + cross(a, c, d)
           if (twiceArea < 0.4 * src.width * src.height || twiceArea <= best) continue
-          if (Math.min(cross(a, b, c), cross(b, c, d), cross(c, d, a), cross(d, a, b)) <= 0) continue
+          if (Math.min(cross(a, b, c), cross(b, c, d), cross(c, d, a), cross(d, a, b)) <= 0)
+            continue
           const top = length(a, b),
             bottom = length(c, d),
             left = length(a, d),
@@ -131,9 +134,24 @@ export function extractPractice(src: HTMLCanvasElement) {
   const map = mapping(corners(src)),
     { width: w, height: h } = src
   const { mask } = isolate(src, 36, false)
+  // The Han sheet has no bars. A/B have a start bar and one of two positions.
+  const code = [58, 75, 92]
+    .map((x) => {
+      let dark = 0
+      for (let a = -2; a <= 2; a++)
+        for (let b = -3; b <= 3; b++) {
+          const p = map((x - 36 + a) / markWidth, b / markHeight)
+          dark += Number(mask[Math.round(p.y) * w + Math.round(p.x)] > 128)
+        }
+      return dark > 19 ? '1' : '0'
+    })
+    .join('')
+  const alphabet =
+    code === '110' ? sheetA : code === '101' ? sheetB : code === '000' ? letters : null
+  if (!alphabet) throw Error('采集纸左上短线不清楚，请拍全四角后重试。')
   const n = 112,
     glyphs: Glyph[] = []
-  for (let pos = 0; pos < letters.length; pos++) {
+  for (let pos = 0; pos < alphabet.length; pos++) {
     const cx = pageWidth / 2 + ((pos % 8) - 3.5) * 60,
       cy = 198 + Math.floor(pos / 8) * 100
     const tile = new Uint8Array(n * n)
@@ -155,14 +173,14 @@ export function extractPractice(src: HTMLCanvasElement) {
           v * ((1 - u) * mask[k + w] + u * mask[k + w + 1])
         mass += tile[y * n + x]
       }
-    if (mass < 255 * n * n * 0.006) continue
+    if (mass < 255 * n * n * (code === '000' ? 0.006 : 0.003)) continue
     const box = bounds(tile, n, { x: 0, y: 0, w: n, h: n })
     if (!box || Math.max(box.w, box.h) < n * 0.14) continue
     const g = ctx(n, n),
       pixels = g.createImageData(n, n)
     for (let i = 0; i < tile.length; i++) pixels.data[i * 4 + 3] = tile[i]
     g.putImageData(pixels, 0, 0)
-    glyphs.push({ char: letters[pos], bitmap: crop(g.canvas, box) })
+    glyphs.push({ char: alphabet[pos], bitmap: crop(g.canvas, box) })
   }
   if (!glyphs.length) throw Error('采集纸上没有检测到笔迹。请在空格内用深色笔书写后再上传。')
   return glyphs

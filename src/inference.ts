@@ -1,6 +1,6 @@
 import { ctx, limit, mean, type Progress } from './core.ts'
 import type { Scan, Line } from './vision.ts'
-export type Job = 'det' | 'ocr' | 'dino' | 'flow'
+export type Job = 'det' | 'ocr' | 'dino' | 'flow' | 'formula'
 let worker: Worker | undefined
 type Pending = { resolve: (v: Float32Array) => void; reject: (e: Error) => void; timer: number }
 const queue = new Map<number, Pending>()

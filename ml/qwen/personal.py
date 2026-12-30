@@ -143,6 +143,13 @@ def tune(model, residual, attention, train, valid, rounds=6, steps=8, lr=0.0006)
                 score=cost,
                 **metrics,
                 accepted=keep,
+                reason=(
+                    None if keep else
+                    "density" if metrics["density"] > baseline["density"] else
+                    "chamfer" if ratio("chamfer") > 1.015 else
+                    "ssim" if metrics["ssim"] < baseline["ssim"] - 0.005 else
+                    "no-gain"
+                ),
                 lr=lr,
                 gradient=grad.item(),
                 fromRound=selected,

@@ -10,8 +10,15 @@ export type TuneReport = {
   validation: number
   selected: number
   steps: number
-  baseline: { density: number }
-  history: { round: number; density: number; score: number; accepted: boolean }[]
+  baseline: { density: number; shape?: number; score?: number }
+  history: {
+    round: number
+    density: number
+    score: number
+    shape?: number
+    accepted: boolean
+    reason?: 'density' | 'shape' | 'chamfer' | 'ssim' | 'no-gain' | null
+  }[]
 }
 export type ComparisonGlyph = {
   char: string
@@ -23,6 +30,12 @@ export type ComparisonGlyph = {
 }
 export type InkStyle = {
   base: Base
+  math?: {
+    params: number[]
+    disabled?: boolean
+    tuning: TuneReport
+    audit: { char: string; before: number; after: number; initial: string; prediction: string }[]
+  }
   code?: number[]
   refinement?: {
     engine: 'student' | 'native' | 'personal' | 'calibrated'
@@ -86,7 +99,7 @@ export type Figure = {
   mode: 'sketch' | 'original'
   demo?: boolean
 }
-export type Sheet = { name: string; text: string; figures: Figure[] }
+export type Sheet = { name: string; text: string; figures: Figure[]; sourcePDF?: File }
 export type Box = { x: number; y: number; w: number; h: number }
 export type Progress = (label: string) => void
 export const limit = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -161,7 +174,9 @@ export function useCompleteFonts() {
   starters = false
 }
 export const fontFamily = (base: Base) =>
-  starters && base === 'j2' ? 'Intro,Extra,serif' : '"' + base + '", "yo", "KaiTi", "STKaiti", serif'
+  starters && base === 'j2'
+    ? 'Intro,Extra,serif'
+    : '"' + base + '", "yo", "KaiTi", "STKaiti", serif'
 export async function loadBase(base: Base) {
   useCompleteFonts()
   if ((await document.fonts.load('48px "' + base + '"', '写')).length === 0)

@@ -143,6 +143,14 @@ export async function calibrate(
       round,
       score: result,
       density: metrics.density,
+      shape: metrics.shape,
+      reason: accepted
+        ? null
+        : metrics.density > baseline.density
+          ? 'density'
+          : metrics.shape > baseline.shape + 0.004
+            ? 'shape'
+            : 'no-gain',
       accepted,
     })
     if (accepted) {

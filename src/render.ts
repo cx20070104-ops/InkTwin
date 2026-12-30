@@ -16,6 +16,7 @@ import {
 import { paperLines, type Page } from './layout.ts'
 import { adapt } from './style.ts'
 import { sketch } from './vision.ts'
+import { drawMath } from './math/draw.ts'
 
 const sketches = new WeakMap<HTMLCanvasElement, { key: string; bitmap: HTMLCanvasElement }>()
 function paper(g: CanvasRenderingContext2D, s: Settings) {
@@ -104,6 +105,21 @@ export function paint(page: Page, s: Settings, scale = 1.5) {
     const slope = (rand() - 0.5) * size * 0.12 * natural
     for (const [i, ch] of Array.from(text).entries()) {
       const step = r.advances[i]
+      const formula = r.formulas?.get(i)
+      if (formula) {
+        drawMath(
+          g,
+          formula.box,
+          x + (step - formula.em * formula.box.w) / 2,
+          y,
+          formula.em,
+          s,
+          s.seed * 1327 + formula.start * 37,
+          color,
+        )
+        x += step
+        continue
+      }
       const dx = natural * (rand() - 0.5) * size * 0.13
       const dy = natural * (rand() - 0.5) * size * 0.2 + (slope * (x - r.x)) / W
       const ratio = 1 + natural * (rand() - 0.5) * 0.19
@@ -170,7 +186,9 @@ export async function saveDocument(
   for (const [i, page] of pages.entries()) {
     progress('正在生成 PDF ' + (i + 1) + ' / ' + pages.length)
     const bitmap = paint(page, settings, 2)
-    const image = await pdf.embedJpg(await (await canvasBlob(bitmap, 'image/jpeg', 0.951)).arrayBuffer())
+    const image = await pdf.embedJpg(
+      await (await canvasBlob(bitmap, 'image/jpeg', 0.951)).arrayBuffer(),
+    )
     bitmap.width = 1
     const p = pdf.addPage([595.28, 841.89])
     p.drawImage(image, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() })
