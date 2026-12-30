@@ -5,9 +5,43 @@ export const bases = {
   xiao: '小濑字体',
 }
 export type Base = keyof typeof bases
+export type TuneReport = {
+  train: number
+  validation: number
+  selected: number
+  steps: number
+  baseline: { density: number }
+  history: { round: number; density: number; score: number; accepted: boolean }[]
+}
+export type ComparisonGlyph = {
+  char: string
+  before: string
+  after: string
+  transfer: number
+  refined: number
+  initial?: { image: string; error: number }
+}
 export type InkStyle = {
   base: Base
   code?: number[]
+  refinement?: {
+    engine: 'student' | 'native' | 'personal' | 'calibrated'
+    vector: number[]
+    disabled?: boolean
+    tuning?: TuneReport
+    params?: number[]
+    initial?: number[]
+    useInitial?: boolean
+  }
+  check?: {
+    count: number
+    improved: number
+    transfer: number
+    refined: number
+    glyphs?: ComparisonGlyph[]
+    initial?: number
+    shape?: { transfer: number; refined: number; initial?: number }
+  }
   field: number[]
   adapter: number[][]
   weight: number

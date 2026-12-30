@@ -13,6 +13,12 @@ Host Grotesk  SIL OFL 1.1  host-grotesk.txt
 字迹与视觉模型
 InkTwin FlowNet  本项目训练的字形变形场估计器
 InkTwin Transfer  本项目训练的跨字形风格迁移网络
+InkTwin Refine  本项目从 Qwen3-VL 教师蒸馏得到的字形编码器和局部变形模型
+Qwen3-VL-4B-Instruct  Qwen Team  Apache 2.0  仅用于教师训练和可选的本机推理
+https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct
+https://huggingface.co/mlx-community/Qwen3-VL-4B-Instruct-4bit
+采集纸嵌入霞鹜文楷 GB 的部分字形。LXGW，SIL OFL 1.1  LXGWWenKaiGB.txt
+https://github.com/lxgw/LxgwWenkaiGB
 DINOv2 Base  Meta / Xenova  Apache 2.0
 https://huggingface.co/facebook/dinov2-base
 https://huggingface.co/Xenova/dinov2-base

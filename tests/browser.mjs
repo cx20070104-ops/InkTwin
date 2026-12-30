@@ -7,6 +7,8 @@ import assert from 'node:assert/strict'
 const dir = resolve('.local/qa')
 await mkdir(dir, { recursive: true })
 const url = process.env.TEST_URL || 'http://127.0.0.1:5173/'
+const engine = process.env.INKTWIN_ENGINE || 'student'
+const localRequests = []
 const ctx = await chromium.launchPersistentContext(resolve('.local/qa/chrome'), {
   channel: process.env.TEST_CHANNEL || 'chrome',
   headless: true,
@@ -32,6 +34,15 @@ page.on('console', (m) => {
   if (['error', 'warning'].includes(m.type())) console.log('console', m.type(), m.text().slice(0, 260))
 })
 page.on('request', (req) => {
+  if (
+    req.method() === 'POST' &&
+    engine === 'native' &&
+    new URL(url).hostname === '127.0.0.1' &&
+    req.url() === new URL('/qwen/style', url).href
+  ) {
+    localRequests.push(req.postDataBuffer()?.length)
+    return
+  }
   if (req.url().startsWith('http') && (!req.url().startsWith(url) || req.method() !== 'GET'))
     external.push(req.method() + ' ' + req.url())
 })
@@ -39,7 +50,11 @@ page.on('response', (r) => {
   if (!r.ok() && r.status() !== 304) console.log('HTTP', r.status(), r.url())
 })
 const loc = (sel) => page.locator(sel),
-  shot = (name) => page.screenshot({ path: resolve(dir, name + '.png'), animations: 'disabled' })
+  shot = (name) =>
+    page.screenshot({
+      path: resolve(dir, name + '.png'),
+      animations: 'disabled',
+    })
 const click = (sel) => loc(sel).click(),
   btn = (label) => page.getByRole('button', { name: label, exact: true }).click()
 const wait = async () => {
@@ -172,8 +187,18 @@ try {
     assert.equal(await loc('#lines .text-input').first().inputValue(), text[0])
     assert.ok(Math.abs((await line.boundingBox()).x - before) < 1)
     await btn('提取字形')
-    await shot('review')
     assert.equal(await loc('.sample-grid button').count(), 24)
+    assert.equal(await loc('#refinement').inputValue(), 'off')
+    assert.equal(await loc('#refinement option[value=native]').count(), engine === 'native' ? 1 : 0)
+    for (let i = 0; i < 10; i++) await loc('.sample-grid button').nth(i).click()
+    assert.equal(await loc('#refinement option[value=student]').isDisabled(), true)
+    for (let i = 0; i < 10; i++) await loc('.sample-grid button').nth(i).click()
+    await loc('#refinement').selectOption(engine)
+    await shot('review')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot('review-mobile')
+    assert.equal(await loc('#content').evaluate((n) => n.scrollWidth <= n.clientWidth + 2), true)
+    await page.setViewportSize({ width: 1440, height: 900 })
     if (!process.env.SKIP_DEEP) await loc('#deep').check()
     await loc('#remember').check()
     await btn('学习并应用')
@@ -187,6 +212,32 @@ try {
     await shot('personalized')
     await click('#compare')
     assert.match(await loc('#compare-info').textContent(), /InkTwin FlowNet.*Transfer/)
+    if (engine !== 'off') {
+      assert.match(
+        await loc('#compare-info').textContent(),
+        engine === 'native' ? /本机 Qwen3-VL-4B/ : /Qwen 蒸馏版/,
+      )
+      const check = await loc('#sample-check').textContent()
+      console.log('Self-check', check)
+      assert.match(check, /另外 7 个字/)
+      assert.doesNotMatch(check, /NaN|Infinity/)
+      await btn('查看逐字自测')
+      const body = loc('#audit-detail tbody')
+      assert.equal(await body.locator('tr').count(), 7)
+      assert.equal(await body.locator('canvas').count(), 7)
+      assert.equal(await body.locator('img').count(), 14)
+      await body.evaluate((el) => Promise.all([...el.querySelectorAll('img')].map((im) => im.decode())))
+      assert.deepEqual(
+        await body.locator('th').allTextContents(),
+        Array.from(new Set(text.join(''))).slice(16),
+      )
+      await shot('audit')
+      await page.setViewportSize({ width: 320, height: 670 })
+      await shot('audit-mobile')
+      assert.equal(await loc('#content').evaluate((n) => n.scrollWidth <= n.clientWidth + 2), true)
+      await btn('收起逐字自测')
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
     if (!process.env.SKIP_DEEP) assert.match(await loc('#compare-info').textContent(), /DINOv2 Base/)
     await loc('#compare-input').fill('春天的风吹过田野')
     assert.deepEqual(await loc('.compare-list span').allTextContents(), [
@@ -212,6 +263,11 @@ try {
     assert.match(await loc('#coverage').textContent(), /原笔迹 2[4-9]/)
     await click('#more')
     await download('[data-save=png]', 'handwriting.png')
+    if (engine !== 'off') {
+      await click('#compare')
+      await btn('改用标准推断')
+      await loc('#modal').waitFor({ state: 'hidden' })
+    }
     await page.reload()
     await loc('#manage').waitFor({ timeout: 90000 })
     await click('#manage')
@@ -219,6 +275,16 @@ try {
     await loc('#modal').waitFor({ state: 'hidden' })
     await click('#compare')
     assert.match(await loc('#compare-info').textContent(), /Transfer/)
+    if (engine !== 'off') {
+      assert.match(await loc('#sample-check').textContent(), /另外 7 个字/)
+      assert.match(await loc('#compare-info').textContent(), /标准推断/)
+      await btn('查看逐字自测')
+      assert.equal(await loc('#audit-detail tbody tr').count(), 7)
+      await btn('恢复笔画增强')
+      await loc('#modal').waitFor({ state: 'hidden' })
+      await click('#compare')
+      assert.match(await loc('#compare-info').textContent(), /Qwen/)
+    }
     await click('#close')
     await click('#manage')
     const n = await loc('.manage-line').count()
@@ -286,7 +352,9 @@ try {
     assert.equal(await loc('#prompt').textContent(), '十')
     const rect = await loc('.pad canvas').boundingBox()
     const pen = (x, y, steps = 1) =>
-      page.mouse.move(rect.x + x * rect.width, rect.y + y * rect.height, { steps })
+      page.mouse.move(rect.x + x * rect.width, rect.y + y * rect.height, {
+        steps,
+      })
     for (const [x, y, a, b] of [
       [0.1, 0.42, 0.87, 0.4],
       [0.45, 0.12, 0.45, 0.9],
@@ -308,10 +376,19 @@ try {
     await page.waitForLoadState('networkidle')
     assert.equal(await loc('#manage').isVisible(), false)
   })
-  console.log({ failures, external: external.slice(0, 10), errors: errors.length })
+  console.log({
+    failures,
+    external: external.slice(0, 10),
+    errors: errors.length,
+  })
   assert.deepEqual(failures, [])
   assert.equal(errors.length, 0)
-  if (!process.env.TEST_URL) assert.deepEqual(external, [])
+  if (engine === 'native') assert.deepEqual(localRequests, [36864, 36864])
+  assert.deepEqual(
+    external.filter((item) => !item.startsWith('GET ')),
+    [],
+  )
+  if (!process.env.TEST_URL || engine === 'native') assert.deepEqual(external, [])
 } finally {
   await ctx.close()
 }

@@ -1,0 +1,130 @@
+[
+  {
+    "face": "j7",
+    "mode": "quick",
+    "base": "j2",
+    "examples": 24,
+    "novel": 100,
+    "improved": 55,
+    "baseline": {
+      "density_mae": 0.09014762500744576,
+      "ink_mae": 0.014174804612565435
+    },
+    "linear": {
+      "density_mae": 0.09021917724216147,
+      "ink_mae": 0.014534871522225832
+    },
+    "adapted": {
+      "density_mae": 0.08937501173655991,
+      "ink_mae": 0.013820776295457964
+    },
+    "studentBase": "j2",
+    "student": {
+      "density_mae": 0.08635738120729487,
+      "ink_mae": 0.014633428070382981
+    },
+    "studentWins": 74,
+    "selfCheck": {
+      "transfer": 0.11521884447860328,
+      "student": 0.11613072837978204,
+      "count": 8,
+      "improved": 5
+    }
+  },
+  {
+    "face": "j7",
+    "mode": "deep",
+    "base": "j2",
+    "examples": 24,
+    "novel": 100,
+    "improved": 55,
+    "baseline": {
+      "density_mae": 0.09014762500744576,
+      "ink_mae": 0.014174804612565435
+    },
+    "linear": {
+      "density_mae": 0.09032376916544975,
+      "ink_mae": 0.014486658120104969
+    },
+    "adapted": {
+      "density_mae": 0.08944729983164734,
+      "ink_mae": 0.01383502905761129
+    },
+    "studentBase": "j2",
+    "student": {
+      "density_mae": 0.0865109022181349,
+      "ink_mae": 0.014604713194684316
+    },
+    "studentWins": 74,
+    "selfCheck": {
+      "transfer": 0.11522501447451658,
+      "student": 0.11613753665844544,
+      "count": 8,
+      "improved": 5
+    }
+  },
+  {
+    "face": "j9",
+    "mode": "quick",
+    "base": "j2",
+    "examples": 24,
+    "novel": 100,
+    "improved": 65,
+    "baseline": {
+      "density_mae": 0.08913148434761192,
+      "ink_mae": 0.015681053767583934
+    },
+    "linear": {
+      "density_mae": 0.08885618849486267,
+      "ink_mae": 0.0158328473564926
+    },
+    "adapted": {
+      "density_mae": 0.08579649929534325,
+      "ink_mae": 0.015822796154942784
+    },
+    "studentBase": "j2",
+    "student": {
+      "density_mae": 0.08081655889840553,
+      "ink_mae": 0.016050713732729496
+    },
+    "studentWins": 87,
+    "selfCheck": {
+      "transfer": 0.08858549571194393,
+      "student": 0.084142242721479,
+      "count": 8,
+      "improved": 6
+    }
+  },
+  {
+    "face": "j9",
+    "mode": "deep",
+    "base": "j2",
+    "examples": 24,
+    "novel": 100,
+    "improved": 67,
+    "baseline": {
+      "density_mae": 0.08913148434761192,
+      "ink_mae": 0.015681053767583934
+    },
+    "linear": {
+      "density_mae": 0.08896759565664271,
+      "ink_mae": 0.015571893137471404
+    },
+    "adapted": {
+      "density_mae": 0.08576473966589791,
+      "ink_mae": 0.015750751721321014
+    },
+    "studentBase": "j2",
+    "student": {
+      "density_mae": 0.08082829784536144,
+      "ink_mae": 0.016031952842518987
+    },
+    "studentWins": 87,
+    "selfCheck": {
+      "transfer": 0.08858549571194393,
+      "student": 0.084142242721479,
+      "count": 8,
+      "improved": 6
+    }
+  }
+]

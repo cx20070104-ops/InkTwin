@@ -18,6 +18,16 @@ for name in ('j7','j2','yo','xiao','j8'):
         for x,ch in enumerate(row):
             draw.text((100+x*129,87+y*141),ch,font=f,anchor='mm',fill='#172758')
     img.save(out/(name+'.png'))
+personal=['春风吹过山间小路','白云映在碧水中央','午后阳光穿透树叶','我用蓝笔记录今天','窗外飞鸟掠向远方','星月相伴静夜安宁']
+assert len(set(''.join(personal)))==48
+img=Image.new('RGB',(1120,880),'white')
+draw=ImageDraw.Draw(img)
+f=ImageFont.truetype(str(root/'fonts'/'j7.ttf'),100)
+for y,row in enumerate(personal):
+    for x,ch in enumerate(row):
+        draw.text((100+x*129,87+y*141),ch,font=f,anchor='mm',fill='#172758')
+img.save(out/'personal.png')
+out.joinpath('personal.txt').write_text('\n'.join(personal),encoding='utf8')
 img=Image.new('RGB',(920,390),'white')
 d=ImageDraw.Draw(img)
 for x in [30,350,670]:

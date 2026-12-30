@@ -1,0 +1,22 @@
+# CPython 3.12 on Apple Silicon. See README.md for the two-part installation.
+mlx==0.33.0
+mlx-metal==0.33.0
+transformers==5.27.1
+safetensors==0.8.0
+tokenizers==0.23.3
+huggingface-hub==2.8.0
+sentencepiece==0.2.3
+protobuf==7.37.1
+PyYAML==6.0.5
+miniaudio==1.73
+llguidance==1.11.0
+jinja2>=3.1.6
+requests>=2.31.0
+httpx>=0.28.1
+tqdm>=4.66.2
+torch==2.16.0
+numpy==2.6.0
+Pillow==13.0.0
+opencv-python-headless==5.1.0.95
+onnxruntime==1.32.0
+fonttools==4.69.1

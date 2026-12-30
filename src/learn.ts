@@ -13,12 +13,13 @@ import {
   loadBase,
   type InkStyle,
 } from './core.ts'
-import { dialog, button, actions, close, content, feedback, toast } from './ui.ts'
+import { dialog, button, actions, close, content, feedback, icons, toast } from './ui.ts'
 import { sampleImage } from './import.ts'
+import { extractPractice, practice as extendedPrompt } from './practice.ts'
 import { recognize, stopInference } from './inference.ts'
 import { evenRows, scan, extract, splitPositions, bounds, type Glyph, type Scan } from './vision.ts'
-import { loadTransfer } from './transfer.ts'
-import { adapt, glyph, square, personalize } from './style.ts'
+import { loadProfileModels, hasLocalQwen, tuneSplit } from './refine.ts'
+import { adapt, glyph, square, personalize, distinctHan, type Refinement } from './style.ts'
 
 const stored = new WeakSet<InkStyle>()
 type Saved = Omit<InkStyle, 'variants'> & { variants: Record<string, Blob[]> }
@@ -93,7 +94,7 @@ export function manageStyles(
       '使用',
       async () => {
         try {
-          await Promise.all([loadBase(style.base), style.code && loadTransfer()])
+          await Promise.all([loadBase(style.base), loadProfileModels(style)])
           if (!row.isConnected) return
           use(style)
           close()
@@ -132,6 +133,191 @@ export function manageStyles(
 }
 const prompt = '春天的风从哪里来\n我在纸上写下今天\n山水之间日月星光'
 type Use = (s: InkStyle) => void
+function auditDetails(style: InkStyle, use: Use) {
+  const refinement = style.refinement
+  if (!refinement) return
+  const area = document.createElement('div')
+  area.className = 'audit'
+  elm('#compare-info').after(area)
+  const row = document.createElement('div')
+  row.className = 'audit-actions'
+  if (style.check) {
+    const { count, improved, transfer, refined, glyphs, initial } = style.check
+    const tuning = refinement.tuning
+    const action = refinement.engine === 'calibrated' ? '校准' : '微调'
+    const note = document.createElement('p')
+    note.className = 'hint'
+    note.id = 'sample-check'
+    note.textContent =
+      '用 16 个参考字推断另外 ' +
+      count +
+      ' 个字，增强后有 ' +
+      improved +
+      ' 个更接近原字。平均墨迹误差从 ' +
+      transfer.toFixed(4) +
+      ' 变为 ' +
+      refined.toFixed(4) +
+      '，越低越好。'
+    if (tuning && initial !== undefined) {
+      note.textContent =
+        '独立自测 ' +
+        count +
+        ' 字，平均墨迹误差越低越好。标准 ' +
+        transfer.toFixed(4) +
+        '，' +
+        action +
+        '前 ' +
+        initial.toFixed(4) +
+        '，' +
+        action +
+        '后 ' +
+        refined.toFixed(4) +
+        '。'
+    }
+    const shape = style.check.shape
+    if (shape) {
+      note.textContent +=
+        '笔形误差从 ' +
+        shape.transfer.toFixed(4) +
+        (shape.initial === undefined ? '' : ' 经 ' + shape.initial.toFixed(4)) +
+        ' 变为 ' +
+        shape.refined.toFixed(4) +
+        '，越低越好。'
+    }
+    if (refined >= transfer && (!shape || shape.refined >= shape.transfer)) {
+      area.classList.add('caution')
+      note.textContent += '这组样本用标准推断更稳妥。'
+    } else if (shape && (shape.refined > shape.transfer || refined > transfer)) {
+      note.textContent += '两项指标有分歧，建议查看逐字对照。'
+    } else if (initial !== undefined && refined > initial) {
+      note.textContent += action + '后墨迹误差上升，建议对比原模型。'
+    }
+    area.append(note)
+    if (tuning) {
+      const details = document.createElement('details')
+      details.id = 'tune-history'
+      const summary = document.createElement('summary')
+      summary.textContent =
+        action +
+        ' ' +
+        tuning.history.length +
+        ' 轮 · ' +
+        (tuning.selected ? '采用第 ' + tuning.selected + ' 轮' : '已退回' + action + '前的模型')
+      const hint = document.createElement('p')
+      hint.className = 'hint'
+      hint.textContent =
+        '16 个参考字，' +
+        tuning.train +
+        ' 个训练字，' +
+        tuning.validation +
+        ' 个验证字。验证分区误差初值 ' +
+        tuning.baseline.density.toFixed(5) +
+        '。综合误差以' +
+        action +
+        '前为 1，越小越好。独立自测另用一组字和浏览器渲染。'
+      const table = document.createElement('table')
+      table.innerHTML =
+        '<thead><tr><th>轮次</th><th>分区误差</th><th>综合误差</th><th>决策</th></tr></thead><tbody></tbody>'
+      for (const r of tuning.history) {
+        const tr = table.tBodies[0].insertRow()
+        for (const v of [
+          String(r.round),
+          r.density.toFixed(5),
+          r.score.toFixed(5),
+          r.accepted ? '保留' : '回退',
+        ])
+          tr.insertCell().textContent = v
+        if (tuning.selected === r.round) tr.className = 'selected'
+      }
+      details.append(summary, hint, table)
+      area.append(details)
+    }
+    if (glyphs?.length) {
+      const detail = document.createElement('div')
+      detail.id = 'audit-detail'
+      detail.hidden = true
+      detail.innerHTML =
+        '<table><thead><tr><th>字</th><th>原笔迹</th><th>标准</th><th>增强</th></tr></thead><tbody></tbody></table><p class="hint">数字为单字墨迹误差。自测时没有用这些字学习，最终建档时已纳入原笔迹。</p>'
+      const body = elm<HTMLTableSectionElement>('tbody', detail)
+      if (tuning)
+        elm('thead tr', detail).innerHTML =
+          '<th>字</th><th>原字</th><th>标准</th><th>调前</th><th>调后</th>'
+      for (const { char, before, after, transfer, refined, initial } of glyphs) {
+        const tr = body.insertRow()
+        const label = document.createElement('th')
+        label.scope = 'row'
+        label.textContent = char
+        tr.append(label)
+        tr.insertCell().append(square(style.variants[char][0], 112))
+        const prediction = (data: string, value: number, closer: boolean) => {
+          const td = tr.insertCell()
+          const image = new Image(112, 112)
+          image.alt = ''
+          if (data.startsWith('data:image/png;base64,')) image.src = data
+          const score = document.createElement('span')
+          score.textContent = value.toFixed(4)
+          if (closer) score.className = 'closer'
+          td.append(image, score)
+        }
+        const best = Math.min(transfer, refined, initial?.error ?? Infinity)
+        prediction(before, transfer, transfer === best)
+        if (initial) prediction(initial.image, initial.error, initial.error === best)
+        prediction(after, refined, refined === best)
+      }
+      const toggle = button(
+        '查看逐字自测',
+        () => {
+          detail.hidden = !detail.hidden
+          toggle.textContent = detail.hidden ? '查看逐字自测' : '收起逐字自测'
+          toggle.setAttribute('aria-expanded', String(!detail.hidden))
+        },
+        'link small',
+        row,
+      )
+      toggle.setAttribute('aria-controls', detail.id)
+      toggle.setAttribute('aria-expanded', 'false')
+      area.append(detail)
+    }
+  }
+  area.prepend(row)
+  const select = async (disabled: boolean, useInitial: boolean) => {
+    row.inert = true
+    const next = { ...refinement, disabled, useInitial }
+    const stage = refinement.engine === 'personal' ? '微调' : '校准'
+    try {
+      if (stored.has(style)) await persist({ ...style, refinement: next })
+      style.refinement = next
+      if (!row.isConnected) return
+      close()
+      use(style)
+      toast(
+        disabled
+          ? '已改用标准推断，原笔迹保留。'
+          : useInitial
+            ? '已恢复' + stage + '前的模型。'
+            : '已恢复笔画增强。',
+      )
+    } catch {
+      if (row.isConnected) feedback('未能保存变更，已保留原设置。')
+      row.inert = false
+    }
+  }
+  if (refinement.initial && refinement.tuning?.selected) {
+    const action = refinement.engine === 'personal' ? '微调' : '校准'
+    button(
+      refinement.useInitial ? '应用' + action + '结果' : '恢复' + action + '前',
+      () => select(false, !refinement.useInitial),
+      'link small',
+      row,
+    )
+  }
+  button(
+    refinement.disabled ? '恢复笔画增强' : '改用标准推断',
+    () => select(!refinement.disabled, false),
+    'link small',
+    row,
+  )
+}
 export function compareStyle(style: InkStyle, text: string, ink: string, use: Use) {
   dialog(
     '对照字迹',
@@ -145,7 +331,21 @@ export function compareStyle(style: InkStyle, text: string, ink: string, use: Us
     ' · ' +
     (style.mode === 'deep' ? 'DINOv2 Base + ' : '') +
     'InkTwin FlowNet' +
-    (style.code ? ' + Transfer' : '')
+    (style.code ? ' + Transfer' : '') +
+    (style.refinement
+      ? style.refinement.disabled
+        ? ' · 标准推断'
+        : style.refinement.useInitial
+          ? ' · 已恢复调整前的模型'
+          : style.refinement.engine === 'calibrated'
+            ? ' · Qwen 蒸馏版 · 个人校准'
+            : style.refinement.engine === 'personal'
+              ? ' · Qwen3-VL-4B 个人微调'
+              : style.refinement.engine === 'native'
+                ? ' · 本机 Qwen3-VL-4B'
+                : ' · Qwen 蒸馏版'
+      : '')
+  auditDetails(style, use)
   const field = elm<HTMLInputElement>('#compare-input')
   const list = elm('.compare-list')
   const letters = (s: string) => chars(s).filter((c) => han(c) || /[a-zA-Z0-9]/.test(c))
@@ -200,14 +400,15 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
         .sort((a, b) => b[1] - a[1])
         .map((p) => p[0]),
       ...chars(prompt),
+      ...chars(extendedPrompt),
     ]),
   ]
   const targets = previous
     ? allTargets
         .filter((c) => !previous.variants[c])
         .concat(allTargets.filter((c) => !!previous.variants[c]))
-        .slice(0, 24)
-    : allTargets.slice(0, 24)
+        .slice(0, 48)
+    : allTargets.slice(0, 48)
   let example = previous ? previous.name.slice(0, 19) + ' · 补写' : '我的字迹'
   let backToLines: (() => void) | undefined
   const tabs =
@@ -223,18 +424,29 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
     dialog(
       '学习我的字迹',
       tabs +
-        '<p>把写过的笔记拍下来，或照着下面的文字写几行。建议用深色笔和白纸，横向书写，字与字之间稍微留空。</p><button class="drop" id="choose-sample"><i data-lucide="file-up"></i><span><strong>选择字迹样本</strong> 或拖到这里</span><small>JPG、PNG、WebP 或 PDF · 最大 32 MB</small></button><input type="file" id="sample-file" accept=".jpg,.jpeg,.png,.webp,.pdf,.bmp" hidden><h3>推荐抄写</h3><p class="reference"></p><p class="hint">请使用自己或已获授权的字迹。学习在当前浏览器里完成，原文件不会上传。</p>',
+        '<p>把写过的笔记拍下来，或照着下面的文字写几行。建议用深色笔和白纸，横向书写，字与字之间稍微留空。</p><button class="drop" id="choose-sample"><i data-lucide="file-up"></i><span><strong>选择字迹样本</strong> 或拖到这里</span><small>JPG、PNG、WebP 或 PDF · 最大 32 MB</small></button><input type="file" id="sample-file" accept=".jpg,.jpeg,.png,.webp,.pdf,.bmp" hidden><h3>推荐抄写</h3><p class="reference"></p><p class="hint">请使用自己或已获授权的字迹。原文件留在本机，选用本机 Qwen 时会由本机服务处理单字。</p>',
     )
     tab('upload')
+    const sheet = document.createElement('div')
+    sheet.className = 'practice'
+    sheet.innerHTML =
+      '<div><a href="./practice.pdf" download="InkTwin-48字采集纸.pdf">下载 48 字采集纸</a><button class="link small" id="practice-import">导入采集纸</button></div><p class="hint">按格书写，拍全四个黑色方标，可自动切字。</p><input id="practice-file" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.bmp" hidden>'
+    elm('#choose-sample').after(sheet)
+    const formFile = elm<HTMLInputElement>('#practice-file')
+    elm('#practice-import').onclick = () => formFile.click()
+    formFile.onchange = () => {
+      if (formFile.files?.[0]) void load(formFile.files[0], 1, true)
+    }
     const reference = elm('.reference')
-    reference.innerText = prompt
+    const suggested = extendedPrompt
+    reference.innerText = suggested
     if (common.size >= 4) {
       const toggle = button(
         '按当前文稿推荐常用字',
         () => {
-          const recommended = reference.innerText !== prompt
+          const recommended = reference.innerText !== suggested
           reference.innerText = recommended
-            ? prompt
+            ? suggested
             : targets
                 .join('')
                 .match(/.{1,8}/gu)!
@@ -257,13 +469,29 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
       if (e.dataTransfer?.files[0]) void load(e.dataTransfer.files[0])
     }
   }
-  async function load(file: File, num = 1) {
+  async function load(file: File, num = 1, practice = false) {
     const ctl = new AbortController()
     dialog('读取样本', '<p>正在读取字迹样本…</p>', false, () => ctl.abort())
     try {
       const { canvas, count } = await sampleImage(file, num)
       if (ctl.signal.aborted) return
       if (!previous) example = basename(file.name).slice(0, 22) || '我的字迹'
+      if (practice) {
+        const more = extractPractice(canvas)
+        if (chosen.length + more.length > 600) throw Error('本次采集超过 600 个字，请分开建档。')
+        const prior = chosen.slice()
+        backToLines = () => {
+          chosen = prior
+          start()
+        }
+        chosen.push(...more)
+        review()
+        elm('#content p').textContent =
+          '按采集纸位置提取了 ' +
+          more.length +
+          ' / 48 个字。请核对字形和下方文字，点击可排除写错或残缺的字。'
+        return
+      }
       editor(canvas, file, num, count)
     } catch (e) {
       if (!ctl.signal.aborted) {
@@ -592,11 +820,67 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
     )
     const name = elm<HTMLInputElement>('#style-name')
     name.value = example
+    const controls = document.createElement('div')
+    controls.className = 'refine-choice'
+    controls.innerHTML =
+      '<label for="refinement">未采集汉字</label><div class="select-wrap"><select id="refinement" aria-describedby="refine-note"><option value="off">标准推断</option><option value="student">笔画增强 · Qwen 蒸馏版</option></select><i data-lucide="chevron-down"></i></div><p class="hint" id="refine-note"></p>'
+    name.after(controls)
+    icons()
+    const engine = elm<HTMLSelectElement>('#refinement')
+    engine.add(new Option('个人校准 · Qwen 蒸馏版', 'calibrated'))
+    if (hasLocalQwen()) {
+      engine.add(new Option('本机增强 · Qwen3-VL-4B', 'native'))
+      engine.add(new Option('个人微调 · Qwen LoRA', 'personal'))
+    }
+    if (
+      previous?.refinement &&
+      !previous.refinement.disabled &&
+      (['student', 'calibrated'].includes(previous.refinement.engine) || hasLocalQwen())
+    )
+      engine.value = previous.refinement.engine
     if (previous?.mode === 'deep') elm<HTMLInputElement>('#deep').checked = true
     const active = new Set(chosen)
     function count() {
       elm('#selected').textContent = '已选 ' + active.size + ' / ' + chosen.length + ' 个字'
+      const n = distinctHan([...active]).length
+      const enough = n >= 16
+      for (const option of Array.from(engine.options))
+        if (option.value !== 'off')
+          option.disabled = ['personal', 'calibrated'].includes(option.value) ? n < 32 : !enough
+      if (engine.selectedOptions[0]?.disabled || !engine.value) engine.value = 'off'
+      if (engine.value === 'personal' || engine.value === 'calibrated') {
+        const split = tuneSplit(n)
+        elm('#refine-note').textContent =
+          '用 16 个字提取风格，' +
+          split.train +
+          ' 个字训练，' +
+          split.validation +
+          ' 个字逐轮验证，另外 ' +
+          split.audit +
+          ' 个字留在浏览器自测。' +
+          (engine.value === 'personal'
+            ? '只发送归一化单字和参数到本机，服务不保存笔迹。'
+            : '在浏览器里校准笔宽、倾斜和重心，最多 6 轮。')
+        return
+      }
+      const tip =
+        engine.value === 'native'
+          ? '仅将归一化单字图交给本机 Qwen 处理，不会发送到互联网。'
+          : engine.value === 'student'
+            ? '使用约 496 KiB 的浏览器模型细化笔画。复杂字可能更难辨认。'
+            : '可选笔画增强会调整未采集汉字的位置和粗细。'
+      elm('#refine-note').textContent = !enough
+        ? '再采集 ' + (16 - n) + ' 个不同汉字即可选择笔画增强。'
+        : tip +
+          (engine.value === 'off'
+            ? n < 32
+              ? '再采集 ' + (32 - n) + ' 个不同汉字可逐轮校准。'
+              : '可选择个人校准，用留出的字逐轮验证。'
+            : n >= 20
+              ? '学习后可在「对照字迹」查看自测结果。'
+              : '再采集 ' + (20 - n) + ' 个不同汉字即可自测。')
     }
+    engine.onchange = count
     const grid = elm('.sample-grid')
     for (const s of chosen) {
       const btn = button(
@@ -650,10 +934,17 @@ export function learn(use: Use, text: string, previous?: InkStyle) {
               if (ctl.signal.aborted) throw Error('已取消')
               report(msg)
             },
+            engine.value as Refinement,
+            ctl.signal,
           )
           if (ctl.signal.aborted) return
           let note =
             '已应用「' + style.name + '」，共 ' + Object.keys(style.variants).length + ' 种字形。'
+          if (style.check)
+            note +=
+              style.check.refined >= style.check.transfer
+                ? '墨迹误差未降低，可在「对照字迹」比较或切回标准推断。'
+                : '点「对照字迹」查看自测。'
           if (remember) {
             try {
               await persist(style)

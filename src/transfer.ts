@@ -1,36 +1,39 @@
-// A small feed-forward model learned on character-disjoint support and query sets.
-// All five layers use tanh. Weights and biases follow ml/transfer.py parameter order.
-type Layer = { weight: Float32Array; bias: Float32Array }
-let network: Layer[] = []
-let pending: Promise<void> | undefined
-export function initTransfer(data: ArrayBuffer) {
+// Tanh layers exported as contiguous little-endian float32 weights and biases.
+export type Layer = { weight: Float32Array; bias: Float32Array }
+export function unpack(data: ArrayBuffer, sizes: number[][]): Layer[] {
+  const expected = sizes.reduce((n, [a, b]) => n + (a + 1) * b, 0)
+  if (data.byteLength !== expected * 4) throw Error('字迹迁移模型文件不完整，请重新加载。')
   const raw = new Float32Array(data)
-  if (raw.length !== 83384) throw Error('字迹迁移模型文件不完整，请重新加载。')
+  if (!raw.every(Number.isFinite)) throw Error('字迹迁移模型数据异常，请重新加载。')
   let k = 0
   const take = (n: number) => raw.subarray(k, (k += n))
-  network = [
+  return sizes.map(([a, b]) => ({ weight: take(a * b), bias: take(b) }))
+}
+export function loader(file: string, init: (data: ArrayBuffer) => void) {
+  let pending: Promise<void> | undefined
+  return () =>
+    (pending ??= fetch(file)
+      .then(async (r) => {
+        if (!r.ok) throw Error('字迹迁移模型下载失败，请检查网络后重试。')
+        init(await r.arrayBuffer())
+      })
+      .catch((error) => {
+        pending = undefined
+        throw error
+      }))
+}
+let network: Layer[] = []
+export function initTransfer(data: ArrayBuffer) {
+  network = unpack(data, [
     [360, 96],
     [96, 48],
     [192, 128],
     [128, 96],
     [96, 72],
-  ].map(([a, b]) => ({ weight: take(a * b), bias: take(b) }))
+  ])
 }
-export async function loadTransfer() {
-  if (network.length) return
-  if (!pending)
-    pending = fetch('./transfer-v1.bin')
-      .then(async (r) => {
-        if (!r.ok) throw Error('字迹迁移模型下载失败，请检查网络后重试。')
-        initTransfer(await r.arrayBuffer())
-      })
-      .finally(() => {
-        pending = undefined
-      })
-  return pending
-}
-function layer(i: number, input: number[]) {
-  const { weight, bias } = network[i]
+export const loadTransfer = loader('./transfer-v1.bin', initTransfer)
+export function dense({ weight, bias }: Layer, input: number[]) {
   const out = new Array<number>(bias.length)
   let offset = 0
   for (let j = 0; j < bias.length; j++) {
@@ -40,19 +43,20 @@ function layer(i: number, input: number[]) {
   }
   return out
 }
-function project(image: Float32Array) {
+export function project(image: Float32Array) {
   const out = Array<number>(144).fill(0)
   for (let i = 0; i < 48; i++)
     for (let j = 0; j < 48; j++) out[(i >> 2) * 12 + (j >> 2)] += image[i * 48 + j] / 16
   return out.map((x) => (x - 0.12) * 3)
 }
-export function encodeWriter(
+export function poolPairs(
+  layers: Layer[],
   sources: Float32Array[],
   targets: Float32Array[],
   fields: number[][],
   weights: number[],
 ) {
-  const code = Array<number>(48).fill(0)
+  const code = Array<number>(layers[1].bias.length).fill(0)
   const total = weights.reduce((a, b) => a + b, 0)
   for (let i = 0; i < sources.length; i++) {
     const a = project(sources[i]),
@@ -61,12 +65,20 @@ export function encodeWriter(
       b.map((x, j) => x - a[j]),
       fields[i].map((v) => v * 0.45),
     )
-    const estimate = layer(1, layer(0, input))
+    const estimate = dense(layers[1], dense(layers[0], input))
     for (let k = 0; k < code.length; k++) code[k] += (estimate[k] * weights[i]) / total
   }
   return code
 }
+export function encodeWriter(
+  sources: Float32Array[],
+  targets: Float32Array[],
+  fields: number[][],
+  weights: number[],
+) {
+  return poolPairs(network, sources, targets, fields, weights)
+}
 export function decodeWriter(query: Float32Array, code: number[]) {
   const vector = project(query).concat(code)
-  return layer(4, layer(3, layer(2, vector))).map((v) => v * 4)
+  return dense(network[4], dense(network[3], dense(network[2], vector))).map((v) => v * 4)
 }

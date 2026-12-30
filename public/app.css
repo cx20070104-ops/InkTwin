@@ -1266,9 +1266,24 @@ dialog.large {
   margin: 17px 0;
   min-height: 120px;
 }
+.practice > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+#content .practice p {
+  margin: 0 0 8px;
+}
+.practice a {
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
 #content .reference {
   font:
-    23px/1.65 j2,
+    clamp(18px, 5.4vw, 23px)/1.65 j2,
     yo,
     serif;
   letter-spacing: 2px;
@@ -1424,6 +1439,97 @@ dialog.large {
 }
 #content .check {
   margin: 10px 0;
+}
+.refine-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 16px;
+  margin: 12px 0;
+}
+.refine-choice select {
+  width: 100%;
+  min-width: 0;
+}
+#content #refine-note {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.audit {
+  margin: 6px 0 16px;
+  padding: 5px 12px 9px;
+  background: var(--sub);
+  border-left: 2px solid var(--blue);
+}
+.audit.caution {
+  background: #fff9ef;
+  border-color: #b57212;
+}
+.audit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 0 -6px;
+}
+#content #sample-check,
+#content #audit-detail p {
+  margin: 4px 0 0;
+}
+.audit table {
+  width: 100%;
+  margin: 10px 0;
+  border-collapse: collapse;
+  text-align: center;
+  font-size: 14px;
+  background: #fff;
+}
+.audit th {
+  padding: 6px 0;
+  font-weight: 550;
+}
+.audit td {
+  border-top: 1px solid var(--line);
+  padding: 4px 0 6px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+#audit-detail img,
+#audit-detail canvas {
+  display: block;
+  margin: auto;
+  width: min(70px, 100%);
+  height: auto;
+}
+#audit-detail .closer {
+  color: #007457;
+  font-weight: 650;
+}
+#tune-history summary {
+  margin-top: 9px;
+  font-size: 14px;
+  color: var(--blue);
+}
+#tune-history .selected {
+  background: #e3f8ef;
+}
+@media (max-width: 420px) {
+  .audit td {
+    font-size: 11px;
+  }
+  .audit th {
+    font-size: 12px;
+  }
+  #audit-detail img,
+  #audit-detail canvas {
+    width: min(48px, 100%);
+  }
+}
+@media (max-width: 440px) {
+  .refine-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 #content label[for='style-name'] {
   display: block;

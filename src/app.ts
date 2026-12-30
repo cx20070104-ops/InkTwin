@@ -18,7 +18,7 @@ import {
 } from './core.ts'
 import { paginate, type Page } from './layout.ts'
 import { paint, saveDocument } from './render.ts'
-import { loadTransfer } from './transfer.ts'
+import { loadProfileModels } from './refine.ts'
 import { coverage, clearGlyphs } from './style.ts'
 import { imageOptions } from './figure.ts'
 import { demo, demoText } from './demo.ts'
@@ -464,7 +464,7 @@ font.onchange = () =>
     const base = style?.base ?? (font.value as Base)
     progress('加载字迹中…')
     try {
-      await Promise.all([ensureFonts(), loadBase(base), style?.code && loadTransfer()])
+      await Promise.all([ensureFonts(), loadBase(base), style && loadProfileModels(style)])
     } catch (e) {
       font.value = settings.style?.id ?? settings.base
       throw e
@@ -503,7 +503,7 @@ elm('#manage').onclick = () =>
 elm('#privacy').onclick = () => {
   dialog(
     '仅在本机处理',
-    '<p>导入的文稿、原图、样本和导出内容都在这个浏览器中处理。页面只从本站获取代码、字体和模型。刷新会清空当前文稿。</p><h3>我的字迹会保留吗？</h3><p>学习时可选择把单字和风格参数保存到当前浏览器。默认只在本次页面使用。共用电脑上请不要勾选保存，已保存的字迹可在「管理字迹」里删除。</p>',
+    '<p>文稿、图片和笔迹不会发送到互联网。公开版在浏览器内处理，页面从本站获取代码、字体和模型。本机版选用 Qwen 时，只向当前电脑的本地服务发送归一化单字图和必要的数值参数。刷新会清空当前文稿。</p><h3>我的字迹会保留吗？</h3><p>可选择把单字、风格参数和自测对照保存在当前浏览器。默认只在本次页面使用。共用电脑上请不要勾选保存，已保存的字迹可在「管理字迹」里删除。</p>',
   )
   button('知道了', close, 'primary')
 }

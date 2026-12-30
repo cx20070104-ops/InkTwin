@@ -1,0 +1,15 @@
+{
+  "base": "mlx-community/Qwen3-VL-4B-Instruct-4bit",
+  "revision": "2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b",
+  "rank": 8,
+  "alpha": 16,
+  "run": "teacher03",
+  "local": true,
+  "projections": [
+    "self_attn.o_proj",
+    "mlp.down_proj"
+  ],
+  "layer": 35,
+  "adapter_parameters": 151552,
+  "trainable_parameters": 344531
+}

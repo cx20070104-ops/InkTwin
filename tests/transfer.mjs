@@ -44,11 +44,17 @@ try {
     }),
   )
   await page.route(host + 'probe.js', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: js.outputFiles[0].text }),
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: js.outputFiles[0].text,
+    }),
   )
   for (const face of ['j7', 'j9'])
     await page.route(host + face + '.ttf', (route) =>
-      route.fulfill({ contentType: 'font/ttf', path: resolve('.local/fonts/' + face + '.ttf') }),
+      route.fulfill({
+        contentType: 'font/ttf',
+        path: resolve('.local/fonts/' + face + '.ttf'),
+      }),
     )
   await page.goto(host + 'probe.html', { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => !!window.s && !!window.c)
@@ -63,10 +69,18 @@ try {
           document.fonts.add(await font.load())
           const letters = Array.from(support)
           const novel = Array.from(test)
-          const samples = letters.map((char) => ({ char, bitmap: s.glyph(char, face) }))
+          const samples = letters.map((char) => ({
+            char,
+            bitmap: s.glyph(char, face),
+          }))
           const style = await s.personalize(samples, face, mode, () => {})
-          const values = { base: [], first: [], adapted: [] }
-          const legacy = { ...style, code: undefined, id: 'linear-' + style.id }
+          const refined = await s.personalize(samples, face, mode, () => {}, 'student')
+          const values = { base: [], first: [], adapted: [], student: [] }
+          const legacy = {
+            ...style,
+            code: undefined,
+            id: 'linear-' + style.id,
+          }
           const ink = (bitmap) => {
             const alpha = bitmap.getContext('2d').getImageData(0, 0, 112, 112).data
             const bins = new Float32Array(14 * 14)
@@ -81,7 +95,13 @@ try {
             const base = ink(s.square(s.glyph(ch, style.base), 112))
             const first = ink(s.adapt(ch, legacy, '#000', 0))
             const adapted = ink(s.adapt(ch, style, '#000', 0))
-            for (const [key, value] of Object.entries({ base, first, adapted })) {
+            const student = ink(s.adapt(ch, refined, '#000', 0))
+            for (const [key, value] of Object.entries({
+              base,
+              first,
+              adapted,
+              student,
+            })) {
               const diff = Array.from(value, (v, i) => Math.abs(v - target[i]))
               const mass = c.mean(Array.from(value)) - c.mean(Array.from(target))
               values[key].push([c.mean(diff), Math.abs(mass)])
@@ -102,11 +122,22 @@ try {
             baseline: summarize(values.base),
             linear: summarize(values.first),
             adapted: summarize(values.adapted),
+            studentBase: refined.base,
+            student: summarize(values.student),
+            studentWins: values.adapted.filter((v, i) => v[0] > values.student[i][0]).length,
+            selfCheck: {
+              transfer: refined.check.transfer,
+              student: refined.check.refined,
+              count: refined.check.count,
+              improved: refined.check.improved,
+            },
           }
         },
         { face, mode, support, test },
       )
       assert.ok(Number.isFinite(result.adapted.density_mae))
+      assert.ok(Number.isFinite(result.student.density_mae))
+      assert.equal(result.selfCheck.count, 8)
       assert.ok(result.novel >= 90)
       console.log(JSON.stringify(result))
       results.push(result)

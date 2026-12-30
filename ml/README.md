@@ -1,8 +1,10 @@
 # 字迹模型与评估
 
+详见 [Qwen3-VL-4B 低秩训练、逐轮自评与浏览器蒸馏](qwen/README.md)。本页记录标准版的两个基础模型。
+
 ## 推理
 
-用户的图像只在浏览器里解码。浅底深字经过局部背景归一化、长线去除、行投影和字符切分，再由用户校对。文字识别使用 [PaddleOCR PP-OCRv5 Mobile](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx)，图中文字定位使用[配套检测模型](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx)。识别置信度仅供校对参考。
+标准版在浏览器中解码用户的图像。浅底深字经过局部背景归一化、长线去除、行投影和字符切分，再由用户校对。文字识别使用 [PaddleOCR PP-OCRv5 Mobile](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx)，图中文字定位使用[配套检测模型](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx)。识别置信度仅供校对参考。
 
 **原字复用**。每次最多纳入 600 个字形，每个字最多保存五个版本。遇到采集过的文字，在这些版本里按种子选取。重复预览和导出使用同一套种子。
 
