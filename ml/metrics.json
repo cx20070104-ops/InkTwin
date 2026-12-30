@@ -1,0 +1,11 @@
+{
+  "step": 9000,
+  "steps": 9000,
+  "batch": 96,
+  "device": "mps",
+  "samples": 384,
+  "zero_flow_mae": 0.15785178542137146,
+  "estimated_flow_mae": 0.060878537595272064,
+  "oracle_flow_mae": 0.0587182380259037,
+  "field_mae_px": 0.21282093226909637
+}

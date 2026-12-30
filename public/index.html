@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software" data-radius="soft" data-buttons="solid">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <title>InkTwin · 你的手写文稿工作台</title>
+    <meta
+      name="description"
+      content="在浏览器中学习你的字迹，把 PDF、Word、文字和线稿转成手写文档，预览后导出 PDF 或图片。"
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:title" content="InkTwin · 你的手写文稿工作台" />
+    <meta property="og:description" content="导入文档，学习自己的字迹，在浏览器里生成手写稿。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://inktwin.lankydugong65.chatgpt.site/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' blob: data:; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="preload" as="font" type="font/woff2" href="./assets/starter-j2.woff2" crossorigin />
+    <link rel="stylesheet" href="./app.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body data-view="preview">
+    <header class="nav">
+      <div class="wrap">
+        <a class="skip-link" href="#top">跳到手写工作台</a>
+        <h1>
+          <img src="./mark.svg" alt="" width="35" height="35" />InkTwin<span class="sr">
+            手写文稿工作台</span
+          >
+        </h1>
+        <div class="divider"></div>
+        <label class="doc-title" for="doc-name" title="编辑文稿名称"
+          ><input id="doc-name" maxlength="72" aria-label="文稿名称" value="植物的光合作用" /><i
+            data-lucide="pencil"
+          ></i
+        ></label>
+        <div class="flex"></div>
+        <button class="safe" id="privacy"><i data-lucide="shield-check"></i>仅在本机处理</button>
+        <button class="icon" id="help" aria-label="使用指南" title="使用指南">
+          <i data-lucide="circle-question-mark"></i>
+        </button>
+        <div class="export">
+          <button class="primary" id="save">
+            <i data-lucide="download"></i><span>导出<span class="pdf-word"> PDF</span></span>
+          </button>
+          <button id="more" aria-label="更多导出格式" aria-expanded="false" aria-controls="formats">
+            <i data-lucide="chevron-down"></i>
+          </button>
+          <div id="formats" class="popup" hidden>
+            <button data-save="pdf"><i data-lucide="file-down"></i>全部页面 · PDF</button>
+            <button data-save="png"><i data-lucide="image"></i>当前页面 · PNG</button>
+            <button data-save="zip"><i data-lucide="archive"></i>全部图片 · ZIP</button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main id="top" tabindex="-1">
+      <section class="hero" data-enter>
+        <div class="wrap work">
+          <aside class="source" id="editor" aria-label="原始内容">
+            <div class="section-head">
+              <h2><i data-lucide="file-text"></i>原始内容</h2>
+              <button class="muted small" id="new-doc" title="清空文稿">
+                <i data-lucide="file-plus-2"></i>新建
+              </button>
+            </div>
+            <input
+              type="file"
+              id="document-file"
+              accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp,.bmp"
+              hidden
+            />
+            <button class="drop" id="import">
+              <i data-lucide="cloud-upload"></i>
+              <span><strong>点击导入</strong> 或拖入文件</span>
+              <small>PDF、DOCX、TXT、MD 或图片</small>
+            </button>
+            <div class="edit-head">
+              <label for="text">文稿内容</label>
+              <div class="flex"></div>
+              <button class="link small" id="insert"><i data-lucide="image-plus"></i>插入图片</button>
+              <input
+                type="file"
+                id="image-file"
+                accept="image/png,image/jpeg,image/webp,image/bmp"
+                multiple
+                hidden
+              />
+            </div>
+            <div class="manuscript">
+              <textarea
+                id="text"
+                placeholder="在这里输入或粘贴文字…"
+                spellcheck="false"
+                maxlength="40000"
+              ></textarea>
+              <div class="edit-foot">
+                <span id="count"></span>
+                <div class="flex"></div>
+                <button class="icon" id="undo" aria-label="撤销" title="撤销">
+                  <i data-lucide="undo-2"></i>
+                </button>
+                <button class="icon" id="redo" aria-label="重做" title="重做">
+                  <i data-lucide="redo-2"></i>
+                </button>
+              </div>
+            </div>
+            <div class="figures" id="figures"></div>
+            <button class="small muted" id="example">
+              <i data-lucide="book-open-text"></i>载入示例文稿
+            </button>
+          </aside>
+          <div class="preview" id="preview">
+            <div class="preview-head">
+              <h2>手写预览</h2>
+              <div class="flex"></div>
+              <div class="zoom">
+                <button id="minus" class="icon" aria-label="缩小"><i data-lucide="minus"></i></button>
+                <button id="zoom-value" title="恢复默认缩放" aria-label="恢复默认缩放">100%</button>
+                <button id="plus" class="icon" aria-label="放大"><i data-lucide="plus"></i></button>
+                <span class="vr"></span
+                ><button class="icon" id="fit" title="适合整页" aria-label="适合整页">
+                  <i data-lucide="scan"></i>
+                </button>
+                <button class="icon" id="expand" title="专注预览" aria-label="专注预览">
+                  <i data-lucide="maximize-2"></i>
+                </button>
+              </div>
+            </div>
+            <div class="viewport" tabindex="0" aria-label="手写页面预览">
+              <div class="paper-area">
+                <div class="paper" id="paper" role="img" aria-label="手写稿"></div>
+              </div>
+            </div>
+            <div class="pager">
+              <button class="icon" id="prev" aria-label="上一页">
+                <i data-lucide="chevron-left"></i>
+              </button>
+              <span id="page-number">1 / 1</span>
+              <button class="icon" id="next" aria-label="下一页">
+                <i data-lucide="chevron-right"></i>
+              </button>
+            </div>
+            <div id="preview-busy" hidden>正在准备手写纸…</div>
+          </div>
+          <aside class="options" id="settings" aria-label="书写设置">
+            <div class="section-head">
+              <h2><i data-lucide="sliders-horizontal"></i>书写设置</h2>
+              <button id="reset" class="muted small"><i data-lucide="rotate-ccw"></i>重置</button>
+            </div>
+            <div class="setting-group">
+              <label for="font">手写字迹</label>
+              <div class="select-wrap">
+                <select id="font" aria-label="手写字迹"></select
+                ><i data-lucide="chevron-down"></i>
+              </div>
+              <button class="tint" id="learn"><i data-lucide="signature"></i>学习我的字迹</button>
+              <div id="coverage" hidden></div>
+              <button id="manage" class="link small" hidden>管理字迹</button>
+              <fieldset>
+                <legend>墨水颜色</legend>
+                <div class="colors" id="ink"></div>
+              </fieldset>
+            </div>
+            <div class="setting-group ranges">
+              <div class="range">
+                <label for="size">字号</label><output for="size"></output
+                ><input id="size" type="range" min="21" max="48" step="1" />
+              </div>
+              <div class="range">
+                <label for="rhythm">行距</label><output for="rhythm"></output
+                ><input id="rhythm" type="range" min="1.45" max="2.45" step=".05" />
+              </div>
+              <div class="range">
+                <label for="natural">自然度</label><output for="natural"></output
+                ><input id="natural" type="range" min="0" max="100" step="1" />
+              </div>
+            </div>
+            <div class="setting-group">
+              <fieldset>
+                <legend>纸张样式</legend>
+                <div id="papers">
+                  <button data-paper="plain"><span></span>白纸</button>
+                  <button data-paper="rule"><span></span>横线</button>
+                  <button data-paper="grid"><span></span>方格</button>
+                  <button data-paper="dot"><span></span>点阵</button>
+                </div>
+              </fieldset>
+              <details id="advanced">
+                <summary>更多排版设置<i data-lucide="chevron-down"></i></summary>
+                <div class="range">
+                  <label for="spacing">字距</label><output for="spacing"></output
+                  ><input id="spacing" type="range" min="-2" max="9" step="1" />
+                </div>
+                <div class="range">
+                  <label for="margin">页边距</label><output for="margin"></output
+                  ><input id="margin" type="range" min="46" max="140" step="2" />
+                </div>
+                <label class="check"><input type="checkbox" id="align" />正文居中</label>
+                <button id="shuffle" class="outline"><i data-lucide="shuffle"></i>换一版笔迹变化</button>
+              </details>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+    <nav class="mobile" aria-label="工作区">
+      <button data-view="editor"><i data-lucide="file-pen-line"></i>编辑</button
+      ><button data-view="preview"><i data-lucide="eye"></i>预览</button
+      ><button data-view="settings"><i data-lucide="sliders-horizontal"></i>字迹与纸张</button>
+    </nav>
+    <dialog id="modal" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button class="icon" id="close" aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div id="content"></div>
+      <div id="feedback" role="alert" hidden></div>
+      <div class="dialog-foot" id="actions"></div>
+    </dialog>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <div id="progress" role="status" hidden>
+      <span class="spinner"></span><span id="progress-label"></span>
+    </div>
+    <div id="drag" hidden>松开即可导入文件</div>
+    <noscript>请开启 JavaScript 后使用 InkTwin。</noscript>
+  </body>
+</html>

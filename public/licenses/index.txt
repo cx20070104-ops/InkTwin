@@ -1,0 +1,28 @@
+InkTwin • 模型、字库与软件许可
+
+字库
+清松手写体 2 / 8  游清松  SIL OFL 1.1  Jason.txt
+https://github.com/jasonhandwriting/JasonHandwriting
+悠哉字体  LXGW / Y.OzVox  SIL OFL 1.1  Yozai.txt
+https://github.com/lxgw/yozai-font
+小濑字体  LXGW / Nozomi Seto  SIL OFL 1.1  Xiaolai.txt
+https://github.com/lxgw/kose-font
+以上手写字库转换为 WOFF2，小濑字体仅保留常用字子集。
+Host Grotesk  SIL OFL 1.1  host-grotesk.txt
+
+字迹与视觉模型
+InkTwin FlowNet  本项目训练的字形变形场估计器
+DINOv2 Base  Meta / Xenova  Apache 2.0
+https://huggingface.co/facebook/dinov2-base
+https://huggingface.co/Xenova/dinov2-base
+PP-OCRv5 Mobile  PaddlePaddle  Apache 2.0
+https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx
+https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx
+上述外部模型使用预训练 ONNX 版本，静态分片加载。Apache 2.0 全文见 pdfjs-dist.txt。
+
+工作台
+ONNX Runtime Web  MIT  onnxruntime.txt / ort-notices.txt
+Lucide  ISC / MIT  lucide.txt
+PDF.js  Apache 2.0  pdfjs-dist.txt
+pdf-lib  MIT  pdf-lib.txt
+fflate  MIT  fflate.txt

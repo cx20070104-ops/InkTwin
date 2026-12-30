@@ -1,0 +1,524 @@
+import {
+  elm,
+  all,
+  bases,
+  defaults,
+  ctx,
+  tick,
+  wordCount,
+  loadBase,
+  fontFamily,
+  MAX_CHARS,
+  limit,
+  type InkStyle,
+  type Base,
+  type Settings,
+  type Sheet,
+  type Figure,
+} from './core.ts'
+import { paginate, type Page } from './layout.ts'
+import { paint, saveDocument } from './render.ts'
+import { coverage, clearGlyphs } from './style.ts'
+import { imageOptions } from './figure.ts'
+import { demo, demoText } from './demo.ts'
+import { importFile, isPicture, insertPicture } from './import.ts'
+import { learn, loadStyles, manageStyles } from './learn.ts'
+import { toast, progress, busy, dialog, button, content, icons, help, close, confirm } from './ui.ts'
+
+const input = (id: string) => elm<HTMLInputElement>('#' + id)
+const text = elm<HTMLTextAreaElement>('#text'),
+  nameBox = input('doc-name'),
+  font = elm<HTMLSelectElement>('#font')
+const paper = elm('#paper'),
+  viewport = elm('.viewport')
+let doc: Sheet = { name: '', text: '', figures: [] },
+  settings: Settings = { ...defaults },
+  styles: InkStyle[] = []
+let pages: Page[] = [[]],
+  page = 0,
+  zoom = 1,
+  fit = false,
+  changed = false,
+  ready = false
+let undo: Sheet[] = [],
+  redo: Sheet[] = [],
+  lastEdit = 0
+const rangeKeys = ['size', 'rhythm', 'natural', 'spacing', 'margin'] as const
+const colors = ['#222936', '#193c84', '#285ddb', '#ab3542', '#12644c']
+function view(key: string) {
+  document.body.dataset.view = key
+  for (const b of all('.mobile button')) {
+    b.classList.toggle('active', b.dataset.view === key)
+    b.setAttribute('aria-current', b.dataset.view === key ? 'page' : 'false')
+  }
+  resize()
+}
+for (const b of all('.mobile button')) b.onclick = () => view(b.dataset.view!)
+function resize() {
+  if (!viewport.clientWidth) return
+  const max = viewport.clientWidth - (innerWidth <= 540 ? 24 : innerWidth <= 1150 ? 36 : 48)
+  const size = Math.min(max, Math.max(360, Math.min(825, viewport.clientHeight * 0.9)))
+  const full = Math.min(max, ((viewport.clientHeight - 38) * 1120) / 1584)
+  const width = fit ? full : size * zoom
+  paper.style.width = Math.max(120, width) + 'px'
+  elm('#zoom-value').textContent = Math.round((width / size) * 100) + '%'
+}
+new ResizeObserver(resize).observe(viewport)
+function changeZoom(next: number) {
+  fit = false
+  zoom = limit(next, 0.45, 2.5)
+  resize()
+}
+elm('#minus').onclick = () => changeZoom(parseInt(elm('#zoom-value').textContent!) / 100 - 0.1)
+elm('#plus').onclick = () => changeZoom(parseInt(elm('#zoom-value').textContent!) / 100 + 0.1)
+elm('#zoom-value').onclick = () => changeZoom(1)
+elm('#fit').onclick = () => {
+  fit = !fit
+  zoom = 1
+  resize()
+}
+function expand() {
+  const focus = document.body.classList.toggle('focus')
+  const btn = elm('#expand')
+  btn.innerHTML = focus ? '<i data-lucide="minimize-2"></i>' : '<i data-lucide="maximize-2"></i>'
+  btn.title = focus ? '退出专注预览' : '专注预览'
+  btn.setAttribute('aria-label', btn.title)
+  icons()
+}
+elm('#expand').onclick = expand
+function showPage(idx: number, top = false) {
+  page = limit(idx, 0, pages.length - 1)
+  if (!ready) return
+  const c = paint(pages[page], settings)
+  paper.replaceChildren(c)
+  paper.setAttribute('aria-label', '第 ' + (page + 1) + ' 页手写稿预览')
+  elm('#page-number').textContent = page + 1 + ' / ' + pages.length
+  elm<HTMLButtonElement>('#prev').disabled = page === 0
+  elm<HTMLButtonElement>('#next').disabled = page === pages.length - 1
+  if (top) viewport.scrollTo(0, 0)
+  resize()
+}
+elm('#prev').onclick = () => showPage(page - 1, true)
+elm('#next').onclick = () => showPage(page + 1, true)
+let frame = 0
+let complete:Promise<void>|undefined
+function ensureFonts(){
+ if(!complete)complete=Promise.all([loadBase('j2'),loadBase('yo')]).then(()=>{
+  clearGlyphs()
+  font.style.fontFamily=fontFamily(settings.style?.base||settings.base)
+  schedule()
+ }).catch(()=>{complete=undefined;toast('部分字库加载失败，尝试使用系统字体。')})
+ return complete
+}
+function refresh() {
+ if(ready&&doc.text&&doc.text!==demoText)void ensureFonts()
+  cancelAnimationFrame(frame)
+  pages = paginate(doc, settings)
+  elm('#count').textContent = wordCount(doc.text) + ' 字'
+  elm<HTMLButtonElement>('#undo').disabled = !undo.length
+  elm<HTMLButtonElement>('#redo').disabled = !redo.length
+  const display = elm('#coverage')
+  display.hidden = !settings.style
+  if (settings.style) {
+    const n = coverage(doc.text.replace(/\[图\d+\]/g, ''), settings.style)
+    display.textContent = '原笔迹 ' + n.direct + ' 字 · 其余 ' + n.inferred + ' 字'
+  }
+  showPage(page)
+}
+function schedule() {
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(refresh)
+}
+function resizeTitle() {
+  nameBox.style.width =
+    Math.min(
+      innerWidth * 0.29,
+      Math.max(
+        80,
+        Array.from(nameBox.value).reduce((n, c) => n + (/[\x00-\xff]/.test(c) ? 8 : 15), 16),
+      ),
+    ) + 'px'
+}
+nameBox.oninput = () => {
+  doc.name = nameBox.value
+  resizeTitle()
+}
+nameBox.onblur = () => {
+  if (!nameBox.value.trim()) {
+    doc.name = nameBox.value = '未命名文稿'
+    resizeTitle()
+  }
+}
+nameBox.onkeydown = (e) => {
+  if (e.key === 'Enter') nameBox.blur()
+}
+function snapshot() {
+  undo.push({ ...doc, figures: doc.figures.map((f) => ({ ...f })) })
+  if (undo.length > 36) undo.shift()
+  redo = []
+  lastEdit = 0
+}
+function load(sheet: Sheet) {
+  doc = sheet
+  nameBox.value = doc.name
+  text.value = doc.text
+  resizeTitle()
+  page = 0
+  lastEdit = 0
+  refresh()
+  figures()
+  viewport.scrollTo(0, 0)
+}
+function history(back = true) {
+  const stack = back ? undo : redo
+  if (stack.length) {
+    ;(back ? redo : undo).push(doc)
+    load(stack.pop()!)
+    changed = true
+  }
+}
+elm('#undo').onclick = () => history()
+elm('#redo').onclick = () => history(false)
+text.oninput = () => {
+  const time = Date.now()
+  if (time - lastEdit > 650) snapshot()
+  lastEdit = time
+  changed = true
+  doc.text = text.value
+  schedule()
+}
+text.onkeydown = (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault()
+    history(!e.shiftKey)
+  }
+}
+function replace(next: Sheet, edit = true) {
+  snapshot()
+  load(next)
+  changed = edit
+}
+function withReplace(action: () => void) {
+  if (changed && doc.text.trim())
+    confirm('替换当前文稿？', '新的内容将替换当前文稿。可以用撤销恢复上一次编辑。', '替换文稿', action)
+  else action()
+}
+elm('#new-doc').onclick = () =>
+  withReplace(() => {
+    replace({ name: '未命名文稿', text: '', figures: [] }, false)
+    view('editor')
+    text.focus()
+  })
+elm('#example').onclick = () =>
+  withReplace(() => {
+    replace(demo(), false)
+    view('preview')
+  })
+function editFigure(item: Figure) {
+  imageOptions(item, settings, (updated) => {
+    snapshot()
+    doc.figures = doc.figures.map((f) => (f === item ? updated : f))
+    if (!doc.text.includes('[图' + item.id + ']')) {
+      doc.text += '\n[图' + item.id + ']'
+      text.value = doc.text
+    }
+    changed = true
+    refresh()
+    figures()
+  })
+}
+function figures() {
+  const box = elm('#figures')
+  box.replaceChildren()
+  for (const item of doc.figures) {
+    const row = document.createElement('div')
+    row.className = 'figure-row'
+    const title = button('', () => editFigure(item), '', row)
+    const mini = ctx(120, limit((120 * item.image.height) / item.image.width, 1, 480))
+    mini.drawImage(item.image, 0, 0, mini.canvas.width, mini.canvas.height)
+    const label = document.createElement('span')
+    label.textContent = '图' + item.id + ' · ' + item.name
+    title.title = '调整 ' + item.name
+    title.append(mini.canvas, label)
+    const remove = button(
+      '',
+      () => {
+        snapshot()
+        doc.figures = doc.figures.filter((f) => f.id !== item.id)
+        doc.text = doc.text.replaceAll('[图' + item.id + ']', '')
+        text.value = doc.text
+        changed = true
+        refresh()
+        figures()
+      },
+      'icon',
+      row,
+    )
+    remove.setAttribute('aria-label', '删除图' + item.id)
+    remove.innerHTML = '<i data-lucide="trash-2"></i>'
+    box.append(row)
+  }
+  icons()
+}
+async function pictures(files: File[]) {
+  await busy(async () => {
+    progress('正在处理插图')
+    const fresh = !changed && doc.name === '植物的光合作用'
+    const next = fresh
+      ? { name: files[0].name.replace(/\.[^.]+$/, ''), text: '', figures: [] as Figure[] }
+      : { ...doc, figures: [...doc.figures] }
+    const markers: string[] = []
+    for (const f of files) markers.push(await insertPicture(f, next.figures))
+    const before = next.text.slice(0, text.selectionStart),
+      after = next.text.slice(text.selectionEnd)
+    next.text = [before, markers.join('\n'), after].filter(Boolean).join('\n')
+    if (next.text.length > MAX_CHARS) throw Error('文稿过长，请删减后再插图。')
+    replace(next)
+    view('preview')
+    const idx = pages.findIndex((p) =>
+      p.some((r) => r.type === 'image' && r.image.id === next.figures.at(-1)?.id),
+    )
+    showPage(Math.max(0, idx), true)
+    toast('图片已插入，点击缩略图可调整样式。')
+  })
+}
+function openFiles(files: File[]) {
+  if (!files.length) return
+  if (files.every(isPicture)) {
+    void pictures(files)
+    return
+  }
+  if (files.length !== 1) {
+    toast('请一次导入一份文稿，图片可以多选。')
+    return
+  }
+  withReplace(
+    () =>
+      void busy(async () => {
+        const { doc: next, note } = await importFile(files[0], progress)
+        replace(next)
+        view('preview')
+        toast(note || '已导入 ' + next.name + '，请核对文稿与插图。')
+      }),
+  )
+}
+for (const [id, trigger] of [
+  ['document-file', 'import'],
+  ['image-file', 'insert'],
+]) {
+  const target = input(id)
+  elm('#' + trigger).onclick = () => target.click()
+  target.onchange = () => {
+    openFiles([...(target.files || [])])
+    target.value = ''
+  }
+}
+let drag = 0
+window.addEventListener('dragenter', (e) => {
+  if (e.dataTransfer?.types.includes('Files') && !elm<HTMLDialogElement>('#modal').open) {
+    drag++
+    elm('#drag').hidden = false
+  }
+})
+window.addEventListener('dragleave', () => {
+  if (--drag <= 0) {
+    drag = 0
+    elm('#drag').hidden = true
+  }
+})
+window.addEventListener('dragover', (e) => {
+  if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+})
+window.addEventListener('drop', (e) => {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  e.preventDefault()
+  drag = 0
+  elm('#drag').hidden = true
+  if (!elm<HTMLDialogElement>('#modal').open) openFiles([...e.dataTransfer.files])
+})
+document.addEventListener('paste', (e) => {
+  if (elm<HTMLDialogElement>('#modal').open) return
+  const files = [...(e.clipboardData?.files || [])].filter(isPicture)
+  if (files.length) {
+    e.preventDefault()
+    void pictures(files)
+  }
+})
+function sync() {
+  font.replaceChildren()
+  for (const [key, value] of Object.entries(bases)) font.add(new Option(value, key))
+  for (const style of styles) font.add(new Option(style.name, style.id))
+  font.value = settings.style?.id ?? settings.base
+  font.style.fontFamily = fontFamily(settings.style?.base || settings.base)
+  elm('#manage').hidden = !styles.length
+  for (const b of all('[data-paper]'))
+    b.setAttribute('aria-pressed', String(b.dataset.paper === settings.paper))
+  for (const c of all('[data-ink]'))
+    c.setAttribute('aria-pressed', String(c.dataset.ink === settings.color))
+  elm('.custom').classList.toggle('chosen', !colors.includes(settings.color))
+  elm('.custom').style.setProperty('--swatch', settings.color)
+  input('color').value = settings.color
+  input('align').checked = settings.direction === 'center'
+  for (const key of rangeKeys) {
+    const slider = input(key),
+      value = settings[key]
+    slider.value = String(value)
+    slider.style.setProperty(
+      '--percent',
+      ((value - Number(slider.min)) / (Number(slider.max) - Number(slider.min))) * 100 + '%',
+    )
+    elm('output[for="' + key + '"]').textContent =
+      key === 'natural'
+        ? value + '%'
+        : key === 'rhythm'
+          ? value.toFixed(2).replace(/0$/, '') + ' 倍'
+          : key === 'size'
+            ? ((value * 595.28) / 1120).toFixed(1) + ' pt'
+            : key === 'margin'
+              ? Math.round((value / 1120) * 210) + ' mm'
+              : value + ' px'
+  }
+  schedule()
+}
+const ink = elm('#ink')
+for (const [i, c] of colors.entries()) {
+  const b = button(
+    '',
+    () => {
+      settings.color = c
+      sync()
+    },
+    '',
+    ink,
+  )
+  b.style.setProperty('--swatch', c)
+  b.dataset.ink = c
+  b.title = ['墨黑', '蓝黑', '亮蓝', '朱红', '松绿'][i]
+  b.setAttribute('aria-label', b.title)
+}
+ink.insertAdjacentHTML(
+  'beforeend',
+  '<label class="custom" title="自定义墨水颜色" for="color"><input id="color" aria-label="自定义墨水颜色" type="color"></label>',
+)
+input('color').oninput = () => {
+  settings.color = input('color').value
+  sync()
+}
+for (const key of rangeKeys)
+  input(key).oninput = () => {
+    settings[key] = Number(input(key).value)
+    sync()
+  }
+for (const b of all('[data-paper]'))
+  b.onclick = () => {
+    settings.paper = b.dataset.paper as Settings['paper']
+    sync()
+  }
+input('align').onchange = () => {
+  settings.direction = input('align').checked ? 'center' : 'left'
+  refresh()
+}
+elm('#shuffle').onclick = () => {
+  settings.seed++
+  if (!settings.natural) settings.natural = 40
+  sync()
+  view('preview')
+}
+elm('#reset').onclick = () => {
+  settings = { ...defaults }
+  clearGlyphs()
+  sync()
+}
+font.onchange = () =>
+  void busy(async () => {
+    const style = styles.find((s) => s.id === font.value)
+    const base = style?.base ?? (font.value as Base)
+    progress('加载字迹中…')
+    await Promise.all([ensureFonts(),loadBase(base)])
+    clearGlyphs()
+    settings.style = style
+    settings.base = base
+    sync()
+  })
+function useStyle(style: InkStyle) {
+  void ensureFonts()
+  if (!styles.includes(style)) styles.push(style)
+  settings.style = style
+  settings.base = style.base
+  clearGlyphs()
+  sync()
+  view('preview')
+}
+elm('#learn').onclick = () => {void ensureFonts();learn(useStyle, doc.text)}
+elm('#manage').onclick = () =>
+  manageStyles(styles, useStyle, (id) => {
+    styles = styles.filter((s) => s.id !== id)
+    if (settings.style?.id === id) {
+      settings.style = undefined
+      settings.base = defaults.base
+    }
+    clearGlyphs()
+    sync()
+  })
+elm('#privacy').onclick = () => {
+  dialog(
+    '仅在本机处理',
+    '<p>导入的文稿、原图、样本和导出内容都在这个浏览器中处理。页面只从本站获取代码、字体和模型。刷新会清空当前文稿。</p><h3>我的字迹会保留吗？</h3><p>学习时可选择把单字和风格参数保存到当前浏览器。默认只在本次页面使用。共用电脑上请不要勾选保存，已保存的字迹可在「管理字迹」里删除。</p>',
+  )
+  button('知道了', close, 'primary')
+}
+elm('#help').onclick = help
+function formats(open: boolean) {
+  elm('#formats').hidden = !open
+  elm('#more').setAttribute('aria-expanded', String(open))
+}
+function save(format: 'pdf' | 'png' | 'zip') {
+  formats(false)
+  void busy(async () => {
+    if (!ready) throw Error('正在加载字体，请稍候。')
+    if(doc.text!==demoText||settings.base!=='j2'||complete){progress('正在准备完整字库');await ensureFonts()}
+    refresh()
+    await tick()
+    await saveDocument(pages, settings, doc, page, format, progress)
+    toast('已生成 ' + format.toUpperCase() + '，请查看浏览器下载。')
+  })
+}
+elm('#save').onclick = () => save('pdf')
+elm('#more').onclick = () => formats(elm('#formats').hidden)
+for (const b of all('[data-save]')) b.onclick = () => save(b.dataset.save as 'pdf' | 'png' | 'zip')
+document.addEventListener('click', (e) => {
+  if (!(e.target as HTMLElement).closest('.export')) formats(false)
+})
+document.addEventListener('keydown', (e) => {
+  if (elm<HTMLDialogElement>('#modal').open) return
+  if (e.key === 'Escape') {
+    if (!elm('#formats').hidden) formats(false)
+    else if (document.body.classList.contains('focus')) expand()
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    save('pdf')
+  }
+})
+async function init() {
+  icons()
+  view('preview')
+  sync()
+  elm('#preview-busy').hidden = false
+  try {
+    await Promise.all([document.fonts.load('40px Intro','植物'),document.fonts.load('40px Extra','气')])
+  } catch {
+    toast('默认字迹未加载，暂时使用系统字体。')
+  }
+  ready = true
+  elm('#preview-busy').hidden = true
+  if(!doc.name&&!doc.text&&!changed)load(demo())
+  else refresh()
+  loadStyles()
+    .then((items) => {
+      styles.push(...items)
+      sync()
+    })
+    .catch(() => {})
+}
+void init()

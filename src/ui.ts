@@ -1,0 +1,195 @@
+import { elm, errorText } from './core.ts'
+import {
+  createIcons,
+  Pencil,
+  ShieldCheck,
+  CircleQuestionMark,
+  Download,
+  ChevronDown,
+  Image,
+  Archive,
+  FileDown,
+  FileText,
+  FilePlus2,
+  CloudUpload,
+  ImagePlus,
+  Undo2,
+  Redo2,
+  BookOpenText,
+  Minus,
+  Plus,
+  Scan,
+  Maximize2,
+  Minimize2,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  RotateCcw,
+  Signature,
+  Shuffle,
+  FilePenLine,
+  Eye,
+  X,
+  Trash2,
+  PenLine,
+  FileUp,
+  Check,
+  RotateCw,
+  Settings2,
+  Upload,
+} from 'lucide'
+export const icons = () =>
+  createIcons({
+    icons: {
+      Pencil,
+      ShieldCheck,
+      CircleQuestionMark,
+      Download,
+      ChevronDown,
+      Image,
+      Archive,
+      FileDown,
+      FileText,
+      FilePlus2,
+      CloudUpload,
+      ImagePlus,
+      Undo2,
+      Redo2,
+      BookOpenText,
+      Minus,
+      Plus,
+      Scan,
+      Maximize2,
+      Minimize2,
+      ChevronLeft,
+      ChevronRight,
+      SlidersHorizontal,
+      RotateCcw,
+      Signature,
+      Shuffle,
+      FilePenLine,
+      Eye,
+      X,
+      Trash2,
+      PenLine,
+      FileUp,
+      Check,
+      RotateCw,
+      Settings2,
+      Upload,
+    },
+  })
+const modal = elm<HTMLDialogElement>('#modal')
+export const content = elm('#content'),
+  actions = elm('#actions')
+let toastTimer = 0
+export function toast(text: string) {
+  const box = elm('#toast')
+  box.hidden = false
+  box.textContent = text
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => (box.hidden = true), 4800)
+}
+export function feedback(text = '') {
+  const box = elm('#feedback')
+  box.textContent = text
+  box.hidden = !text
+}
+let cleanup: (() => void) | undefined
+export function close() {
+  modal.close()
+  content.inert = false
+  actions.inert = false
+  cleanup?.()
+  cleanup = undefined
+  content.replaceChildren()
+  actions.replaceChildren()
+  feedback()
+}
+export function dialog(title: string, html: string, large = false, reset?: () => void) {
+  if (cleanup) cleanup()
+  cleanup = reset
+  elm('#dialog-title').textContent = title
+  content.innerHTML = html
+  actions.replaceChildren()
+  feedback()
+  modal.classList.toggle('large', large)
+  if (!modal.open) modal.showModal()
+  content.scrollTop = 0
+  icons()
+}
+export function button(
+  text: string,
+  action: () => void,
+  cls = 'outline',
+  parent: HTMLElement = actions,
+) {
+  const b = document.createElement('button')
+  b.textContent = text
+  b.className = cls
+  b.onclick = action
+  parent.append(b)
+  return b
+}
+export function confirm(title: string, body: string, label: string, action: () => void) {
+  dialog(title, '<p></p>')
+  elm('p', content).textContent = body
+  button('取消', close)
+  button(
+    label,
+    () => {
+      close()
+      action()
+    },
+    'primary',
+  )
+}
+export function progress(text: string) {
+  elm('#progress-label').textContent = text
+}
+export async function busy(fn: () => Promise<void>) {
+  const p = elm('#progress')
+  if (!p.hidden) return
+  p.hidden = false
+  progress('正在处理…')
+  elm<HTMLElement>('#top').inert = true
+  elm<HTMLElement>('.nav').inert = true
+  try {
+    await fn()
+  } catch (e) {
+    toast(errorText(e))
+  } finally {
+    p.hidden = true
+    elm<HTMLElement>('#top').inert = false
+    elm<HTMLElement>('.nav').inert = false
+  }
+}
+elm('#close').onclick = close
+modal.oncancel = (e) => {
+  e.preventDefault()
+  close()
+}
+modal.onclick = (e) => {
+  if (e.target === modal) {
+    const r = modal.getBoundingClientRect()
+    if (e.clientX < r.x || e.clientX > r.right || e.clientY < r.y || e.clientY > r.bottom) close()
+  }
+}
+export function help() {
+  dialog(
+    '使用指南',
+    `<h3>导入文稿</h3>
+ <p>选择 PDF、Word（.docx）、TXT 或 Markdown，也可以直接粘贴文字。首行短句自动作为标题，行首的「# 」和「## 」可指定标题和小标题。PDF 扫描页会逐行识别，建议检查分栏、公式和表格。</p>
+ <h3>怎样采集字迹？</h3>
+ <p>在「书写设置」里点「学习我的字迹」。用深色笔在白纸上横向写几行，行间留白，拍正后上传。也可以直接在屏幕上写。请只使用自己的字迹或经授权的样本。</p>
+ <h3>哪些字来自我的样本？</h3>
+ <p>核对通过的单字会直接复用。没写过的汉字由模型估算字形变化，再应用到相近的手写字体。拉丁字母和数字优先用原样，缺少的字母、符号使用基础字体。小样本无法保证每个字都像本人。</p>
+ <h3>图片和导出</h3>
+ <p>点击「插入图片」添加线稿。文稿中的 [图1] 决定它的位置。点击缩略图可识别并手写图中文字、调整大小或还原彩色图。导出为 A4 图像型 PDF，或点导出按钮旁的菜单下载 PNG。</p>
+ <h3>数据与使用范围</h3>
+ <p>文稿、图片和样本在本机处理。刷新会清空当前文稿，只有勾选保存的字迹会存到此浏览器。请在离开前导出，勿用于冒签、伪造凭证或冒充他人。</p>
+ <div class="hrow"><a href="https://github.com/cx20070104-ops/InkTwin" target="_blank" rel="noopener noreferrer">GitHub 项目</a> <a href="./licenses/index.txt" target="_blank" rel="noopener">模型与字体许可</a></div>`,
+    true,
+  )
+  button('知道了', close, 'primary')
+}

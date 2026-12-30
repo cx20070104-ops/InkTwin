@@ -1,0 +1,31 @@
+{
+  "name": "inktwin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "assets": "node scripts/assets.mjs",
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --serve",
+    "check": "node node_modules/typescript/bin/tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/host-grotesk": "6.0.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "lucide": "1.96.0",
+    "onnxruntime-web": "1.31.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "subset-font": "2.10.0",
+    "typescript": "5.9.3",
+    "yaml": "2.8.3"
+  }
+}

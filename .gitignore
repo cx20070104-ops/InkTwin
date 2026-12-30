@@ -1,0 +1,12 @@
+.local/
+.taste-skill/
+node_modules/
+dist/
+.DS_Store
+._*
+**/__pycache__/
+.env*
+*.log
+playwright-report/
+test-results/
+shots/
