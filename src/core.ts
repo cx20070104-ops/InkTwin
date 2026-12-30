@@ -7,6 +7,7 @@ export const bases = {
 export type Base = keyof typeof bases
 export type InkStyle = {
   base: Base
+  code?: number[]
   field: number[]
   adapter: number[][]
   weight: number
@@ -122,8 +123,11 @@ export function download(data: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 let starters = true
-export function useCompleteFonts(){ starters=false }
-export const fontFamily = (base: Base) => starters&&base==='j2'?'Intro,Extra,serif': '"' + base + '", "yo", "KaiTi", "STKaiti", serif'
+export function useCompleteFonts() {
+  starters = false
+}
+export const fontFamily = (base: Base) =>
+  starters && base === 'j2' ? 'Intro,Extra,serif' : '"' + base + '", "yo", "KaiTi", "STKaiti", serif'
 export async function loadBase(base: Base) {
   useCompleteFonts()
   if ((await document.fonts.load('48px "' + base + '"', '写')).length === 0)

@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
 import { readFile, mkdir } from 'node:fs/promises'
+import { unzipSync } from 'fflate'
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 const dir = resolve('.local/qa')
@@ -143,6 +144,8 @@ try {
       '我的日记\n春天的风从哪里来\n我在纸上写下今天\n山水之间日月星光\n这行文字来自字形模型，学习让它发生改变。',
     )
     await click('#learn')
+    await btn('按当前文稿推荐常用字')
+    await btn('切换到通用抄写句')
     await loc('#sample-file').setInputFiles(resolve(dir, 'j7.png'))
     await loc('#lines .text-input').first().waitFor({ timeout: 90000 })
     await page.waitForFunction(
@@ -159,6 +162,15 @@ try {
     assert.equal(rows.length, 3)
     const text = ['春天的风从哪里来', '我在纸上写下今天', '山水之间日月星光']
     for (const [i, line] of text.entries()) await loc('#lines .text-input').nth(i).fill(line)
+    const line = loc('.cut-strip button').first()
+    const before = (await line.boundingBox()).x
+    await line.press('ArrowRight')
+    assert.ok((await line.boundingBox()).x > before)
+    await line.press('ArrowLeft')
+    await btn('提取字形')
+    await btn('返回')
+    assert.equal(await loc('#lines .text-input').first().inputValue(), text[0])
+    assert.ok(Math.abs((await line.boundingBox()).x - before) < 1)
     await btn('提取字形')
     await shot('review')
     assert.equal(await loc('.sample-grid button').count(), 24)
@@ -173,12 +185,41 @@ try {
     assert.equal(await loc('#feedback').textContent(), '')
     await wait()
     await shot('personalized')
+    await click('#compare')
+    assert.match(await loc('#compare-info').textContent(), /InkTwin FlowNet.*Transfer/)
+    if (!process.env.SKIP_DEEP) assert.match(await loc('#compare-info').textContent(), /DINOv2 Base/)
+    await loc('#compare-input').fill('春天的风吹过田野')
+    assert.deepEqual(await loc('.compare-list span').allTextContents(), [
+      '原笔迹',
+      '原笔迹',
+      '原笔迹',
+      '原笔迹',
+      '推断',
+      '推断',
+      '推断',
+      '推断',
+    ])
+    await shot('compare')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot('compare-mobile')
+    await btn('补写常用字')
+    assert.ok(!text.join('').includes(await loc('#prompt').textContent()))
+    await btn('完成采集')
+    assert.equal(await loc('.sample-grid button').count(), 24)
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 1440, height: 900 })
     console.log('coverage', await loc('#coverage').textContent())
     assert.match(await loc('#coverage').textContent(), /原笔迹 2[4-9]/)
     await click('#more')
     await download('[data-save=png]', 'handwriting.png')
     await page.reload()
     await loc('#manage').waitFor({ timeout: 90000 })
+    await click('#manage')
+    await loc('.manage-line .link').last().click()
+    await loc('#modal').waitFor({ state: 'hidden' })
+    await click('#compare')
+    assert.match(await loc('#compare-info').textContent(), /Transfer/)
+    await click('#close')
     await click('#manage')
     const n = await loc('.manage-line').count()
     assert.ok(n > 0)
@@ -200,6 +241,14 @@ try {
     await download('#save', 'many.pdf')
     const pdf = await PDFDocument.load(await readFile(resolve(dir, 'many.pdf')))
     assert.equal(pdf.getPageCount(), Number((await loc('#page-number').textContent()).split('/')[1]))
+    await click('#more')
+    await download('[data-save=zip]', 'pages.zip')
+    const files = unzipSync(new Uint8Array(await readFile(resolve(dir, 'pages.zip'))))
+    assert.equal(Object.keys(files).length, pdf.getPageCount())
+    for (const [name, b] of Object.entries(files)) {
+      assert.match(name, /^[0-9]{3}\.png$/)
+      assert.deepEqual(Array.from(b.slice(0, 4)), [137, 80, 78, 71])
+    }
   })
   await test('figure', async () => {
     await click('#new-doc')
@@ -216,12 +265,48 @@ try {
     console.log('Labels', labels)
     await shot('labels')
     assert.deepEqual(labels, ['输入', '处理', '输出'])
+    await loc('#as-sketch').check()
+    await loc('#annotations .text-input').nth(1).fill('计算')
+    await btn('应用到文稿')
+    await wait()
+    await shot('sketch')
+    await click('.figure-row button:first-child')
+    assert.equal(await loc('#annotations .text-input').nth(1).inputValue(), '计算')
     await loc('#as-sketch').uncheck()
     await btn('应用到文稿')
     await wait()
     await click('.figure-row .icon')
     await click('#undo')
     assert.equal(await loc('#text').inputValue(), '[图1]')
+  })
+  await test('pad', async () => {
+    await loc('#text').fill('十十十\n我的练习')
+    await click('#learn')
+    await click('#pad-tab')
+    assert.equal(await loc('#prompt').textContent(), '十')
+    const rect = await loc('.pad canvas').boundingBox()
+    const pen = (x, y, steps = 1) =>
+      page.mouse.move(rect.x + x * rect.width, rect.y + y * rect.height, { steps })
+    for (const [x, y, a, b] of [
+      [0.1, 0.42, 0.87, 0.4],
+      [0.45, 0.12, 0.45, 0.9],
+    ]) {
+      await pen(x, y)
+      await page.mouse.down()
+      await pen(a, b, 18)
+      await page.mouse.up()
+    }
+    await shot('pad')
+    await btn('完成采集')
+    assert.equal(await loc('.sample-grid button').count(), 1)
+    await btn('学习并应用')
+    await loc('#modal').waitFor({ state: 'hidden', timeout: 60000 })
+    await wait()
+    assert.match(await loc('#coverage').textContent(), /原笔迹 3/)
+    await page.reload()
+    await loc('#paper canvas').waitFor()
+    await page.waitForLoadState('networkidle')
+    assert.equal(await loc('#manage').isVisible(), false)
   })
   console.log({ failures, external: external.slice(0, 10), errors: errors.length })
   assert.deepEqual(failures, [])

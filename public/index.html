@@ -36,7 +36,7 @@
         </h1>
         <div class="divider"></div>
         <label class="doc-title" for="doc-name" title="编辑文稿名称"
-          ><input id="doc-name" maxlength="72" aria-label="文稿名称" value="植物的光合作用" /><i
+          ><span class="doc-caption">文稿名称</span><input id="doc-name" maxlength="72" aria-label="文稿名称" value="植物的光合作用" /><i
             data-lucide="pencil"
           ></i
         ></label>
@@ -162,9 +162,12 @@
               </div>
               <button class="tint" id="learn"><i data-lucide="signature"></i>学习我的字迹</button>
               <div id="coverage" hidden></div>
-              <button id="manage" class="link small" hidden>管理字迹</button>
+              <div id="profile-links" hidden>
+                <button id="compare" class="link small" hidden>对照字迹</button>
+                <button id="manage" class="link small" hidden>管理字迹</button>
+              </div>
               <fieldset>
-                <legend>墨水颜色</legend>
+                <legend class="ink-label">墨水颜色<label for="color">自定义</label></legend>
                 <div class="colors" id="ink"></div>
               </fieldset>
             </div>

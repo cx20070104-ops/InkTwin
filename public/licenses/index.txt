@@ -12,6 +12,7 @@ Host Grotesk  SIL OFL 1.1  host-grotesk.txt
 
 字迹与视觉模型
 InkTwin FlowNet  本项目训练的字形变形场估计器
+InkTwin Transfer  本项目训练的跨字形风格迁移网络
 DINOv2 Base  Meta / Xenova  Apache 2.0
 https://huggingface.co/facebook/dinov2-base
 https://huggingface.co/Xenova/dinov2-base

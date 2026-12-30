@@ -12,7 +12,8 @@
     "dev": "node scripts/build.mjs --serve",
     "check": "node node_modules/typescript/bin/tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "test:transfer": "node tests/transfer.mjs"
   },
   "dependencies": {
     "@fontsource-variable/host-grotesk": "6.0.0",

@@ -7,8 +7,17 @@ const serveMode = process.argv.includes('--serve')
 const dest = 'dist/'
 const files = '.local/assets/ready'
 const exists = async (file) => !!(await stat(file).catch(() => null))
-const required = ['ocr-0.bin','det-0.bin','dict.json','j2.woff2','yo.woff2','xiao.woff2','j8.woff2', ...Array.from({length:6},(_,i)=>'dino-'+i+'.bin')]
-if((await Promise.all(required.map(f=>exists(files+'/'+f)))).includes(false))await assets()
+const required = [
+  'ocr-0.bin',
+  'det-0.bin',
+  'dict.json',
+  'j2.woff2',
+  'yo.woff2',
+  'xiao.woff2',
+  'j8.woff2',
+  ...Array.from({ length: 6 }, (_, i) => 'dino-' + i + '.bin'),
+]
+if ((await Promise.all(required.map((f) => exists(files + '/' + f)))).includes(false)) await assets()
 const options = {
   entryPoints: { app: 'src/app.ts', worker: 'src/worker.ts' },
   target: 'es2022',
@@ -31,12 +40,19 @@ if (process.argv.includes('--clean')) await rm(dest, { recursive: true, force: t
 await mkdir(dest + 'assets', { recursive: true })
 await copy('public', '')
 // Only the demonstration alphabet is required at first paint.
-const prompt = (await readFile('src/demo.ts','utf8'))+'清松手写 2'
-for(const name of ['j2','yo']){
- const buffer = await readFile('.local/fonts/'+name+'.ttf')
- await writeFile(dest+'assets/starter-'+name+'.woff2',await subset(buffer,name==='yo'?'气　':prompt,{targetFormat:'woff2'}))
+const prompt = (await readFile('src/demo.ts', 'utf8')) + '清松手写 2'
+for (const name of ['j2', 'yo']) {
+  const buffer = await readFile('.local/fonts/' + name + '.ttf')
+  await writeFile(
+    dest + 'assets/starter-' + name + '.woff2',
+    await subset(buffer, name === 'yo' ? '气　' : prompt, { targetFormat: 'woff2' }),
+  )
 }
-if (!(await exists(dest + 'licenses/fflate.txt')) || (await Promise.all(required.map(f=>exists(dest+'assets/'+f)))).includes(false)|| process.argv.includes('--assets')) {
+if (
+  !(await exists(dest + 'licenses/fflate.txt')) ||
+  (await Promise.all(required.map((f) => exists(dest + 'assets/' + f)))).includes(false) ||
+  process.argv.includes('--assets')
+) {
   await copy(files, 'assets')
   for (const ext of ['mjs', 'wasm']) {
     const file = 'ort-wasm-simd-threaded.' + ext

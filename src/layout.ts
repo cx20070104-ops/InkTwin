@@ -100,16 +100,14 @@ export function paginate(doc: Sheet, s: Settings): Page[] {
       const h = w / aspect,
         rows = Math.ceil((h + 8) / line)
       ensure(rows * line - 0.35 * line)
-      pages
-        .at(-1)!
-        .push({
-          type: 'image',
-          image: fig,
-          x: (W - w) / 2,
-          y: y - line * 0.42 + (rows * line - h) / 2,
-          w,
-          h,
-        })
+      pages.at(-1)!.push({
+        type: 'image',
+        image: fig,
+        x: (W - w) / 2,
+        y: y - line * 0.42 + (rows * line - h) / 2,
+        w,
+        h,
+      })
       y += rows * line
       continue
     }
@@ -127,16 +125,14 @@ export function paginate(doc: Sheet, s: Settings): Page[] {
     for (const r of rows) {
       ensure(size * 0.61)
       const center = kind === 'title' || s.direction === 'center'
-      pages
-        .at(-1)!
-        .push({
-          ...r,
-          type: kind,
-          y: y + (kind === 'title' ? line * 0.14 : 0),
-          size,
-          x: center ? (W - r.width) / 2 : left,
-          index: idx,
-        })
+      pages.at(-1)!.push({
+        ...r,
+        type: kind,
+        y: y + (kind === 'title' ? line * 0.14 : 0),
+        size,
+        x: center ? (W - r.width) / 2 : left,
+        index: idx,
+      })
       idx += r.advances.length
       y += line * (kind === 'title' ? 2 : 1)
     }

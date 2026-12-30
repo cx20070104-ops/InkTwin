@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { initTransfer, encodeWriter, decodeWriter } from '../src/transfer.ts'
 import assert from 'node:assert/strict'
 import { wrap, paginate } from '../src/layout.ts'
 import { defaults, pageWidth, pageHeight, random } from '../src/core.ts'
@@ -76,4 +78,21 @@ test('Text box extraction ignores isolated low-confidence islands', () => {
   assert.equal(boxes.length, 1)
   assert.ok(boxes[0].w > 65)
   assert.ok(boxes[0].h > 16)
+})
+
+test('Browser Transfer decoder matches the exported PyTorch checkpoint', async () => {
+  const params = await readFile('public/transfer-v1.bin')
+  initTransfer(params.buffer.slice(params.byteOffset, params.byteOffset + params.byteLength))
+  const vector = (n, w, j) => Float32Array.from({ length: n }, (_, i) => ((w * i + j) % 251) / 250)
+  const a = vector(2304, 13, 3),
+    b = vector(2304, 7, 5),
+    c = vector(2304, 19, 1)
+  const f = Array.from(vector(72, 11, 2), (v) => v * 2 - 1)
+  const code = encodeWriter([a], [b], [f], [1])
+  const pred = decodeWriter(c, code)
+  const reference = JSON.parse(await readFile('tests/transfer-reference.json', 'utf8'))
+  assert.equal(code.length, 48)
+  assert.equal(pred.length, 72)
+  const error = Math.max(...pred.map((v, i) => Math.abs(v - reference[i])))
+  assert.ok(error < 1e-5, 'maximum absolute difference ' + error)
 })

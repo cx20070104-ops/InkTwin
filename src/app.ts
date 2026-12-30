@@ -18,11 +18,12 @@ import {
 } from './core.ts'
 import { paginate, type Page } from './layout.ts'
 import { paint, saveDocument } from './render.ts'
+import { loadTransfer } from './transfer.ts'
 import { coverage, clearGlyphs } from './style.ts'
 import { imageOptions } from './figure.ts'
 import { demo, demoText } from './demo.ts'
 import { importFile, isPicture, insertPicture } from './import.ts'
-import { learn, loadStyles, manageStyles } from './learn.ts'
+import { learn, loadStyles, manageStyles, compareStyle } from './learn.ts'
 import { toast, progress, busy, dialog, button, content, icons, help, close, confirm } from './ui.ts'
 
 const input = (id: string) => elm<HTMLInputElement>('#' + id)
@@ -101,17 +102,36 @@ function showPage(idx: number, top = false) {
 elm('#prev').onclick = () => showPage(page - 1, true)
 elm('#next').onclick = () => showPage(page + 1, true)
 let frame = 0
-let complete:Promise<void>|undefined
-function ensureFonts(){
- if(!complete)complete=Promise.all([loadBase('j2'),loadBase('yo')]).then(()=>{
-  clearGlyphs()
-  font.style.fontFamily=fontFamily(settings.style?.base||settings.base)
-  schedule()
- }).catch(()=>{complete=undefined;toast('部分字库加载失败，尝试使用系统字体。')})
- return complete
+let complete: Promise<void> | undefined
+function ensureFonts() {
+  if (!complete)
+    complete = Promise.all([loadBase('j2'), loadBase('yo')])
+      .then(() => {
+        clearGlyphs()
+        font.style.fontFamily = fontFamily(settings.style?.base || settings.base)
+        schedule()
+      })
+      .catch(() => {
+        complete = undefined
+        toast('部分字库加载失败，尝试使用系统字体。')
+      })
+  return complete
+}
+function manuscript() {
+  const images = new Map(doc.figures.map((i) => [i.id, i]))
+  return doc.text.replace(/\[图(\d+)\]/g, (_, id) => {
+    const image = images.get(Number(id))
+    if (!image || image.mode !== 'sketch') return ''
+    return (
+      image.labels
+        ?.filter((l) => l.enabled)
+        .map((l) => l.text)
+        .join(' ') || ''
+    )
+  })
 }
 function refresh() {
- if(ready&&doc.text&&doc.text!==demoText)void ensureFonts()
+  if (ready && doc.text && doc.text !== demoText) void ensureFonts()
   cancelAnimationFrame(frame)
   pages = paginate(doc, settings)
   elm('#count').textContent = wordCount(doc.text) + ' 字'
@@ -120,7 +140,7 @@ function refresh() {
   const display = elm('#coverage')
   display.hidden = !settings.style
   if (settings.style) {
-    const n = coverage(doc.text.replace(/\[图\d+\]/g, ''), settings.style)
+    const n = coverage(manuscript(), settings.style)
     display.textContent = '原笔迹 ' + n.direct + ' 字 · 其余 ' + n.inferred + ' 字'
   }
   showPage(page)
@@ -350,6 +370,8 @@ function sync() {
   for (const style of styles) font.add(new Option(style.name, style.id))
   font.value = settings.style?.id ?? settings.base
   font.style.fontFamily = fontFamily(settings.style?.base || settings.base)
+  elm('#profile-links').hidden = !styles.length
+  elm('#compare').hidden = !settings.style
   elm('#manage').hidden = !styles.length
   for (const b of all('[data-paper]'))
     b.setAttribute('aria-pressed', String(b.dataset.paper === settings.paper))
@@ -398,8 +420,15 @@ for (const [i, c] of colors.entries()) {
 }
 ink.insertAdjacentHTML(
   'beforeend',
-  '<label class="custom" title="自定义墨水颜色" for="color"><input id="color" aria-label="自定义墨水颜色" type="color"></label>',
+  '<input id="color" class="custom" aria-label="自定义墨水颜色" title="自定义墨水颜色" type="color">',
 )
+input('color').onchange = () => {
+  const [r, g, b] = input('color')
+    .value.slice(1)
+    .match(/../g)!
+    .map((s) => parseInt(s, 16))
+  if (0.2126 * r + 0.7152 * g + 0.0722 * b > 188) toast('这种墨水在白纸上比较浅，导出前请检查预览。')
+}
 input('color').oninput = () => {
   settings.color = input('color').value
   sync()
@@ -434,7 +463,12 @@ font.onchange = () =>
     const style = styles.find((s) => s.id === font.value)
     const base = style?.base ?? (font.value as Base)
     progress('加载字迹中…')
-    await Promise.all([ensureFonts(),loadBase(base)])
+    try {
+      await Promise.all([ensureFonts(), loadBase(base), style?.code && loadTransfer()])
+    } catch (e) {
+      font.value = settings.style?.id ?? settings.base
+      throw e
+    }
     clearGlyphs()
     settings.style = style
     settings.base = base
@@ -449,7 +483,13 @@ function useStyle(style: InkStyle) {
   sync()
   view('preview')
 }
-elm('#learn').onclick = () => {void ensureFonts();learn(useStyle, doc.text)}
+elm('#learn').onclick = () => {
+  void ensureFonts()
+  learn(useStyle, manuscript())
+}
+elm('#compare').onclick = () => {
+  if (settings.style) compareStyle(settings.style, manuscript(), settings.color, useStyle)
+}
 elm('#manage').onclick = () =>
   manageStyles(styles, useStyle, (id) => {
     styles = styles.filter((s) => s.id !== id)
@@ -476,7 +516,10 @@ function save(format: 'pdf' | 'png' | 'zip') {
   formats(false)
   void busy(async () => {
     if (!ready) throw Error('正在加载字体，请稍候。')
-    if(doc.text!==demoText||settings.base!=='j2'||complete){progress('正在准备完整字库');await ensureFonts()}
+    if (doc.text !== demoText || settings.base !== 'j2' || complete) {
+      progress('正在准备完整字库')
+      await ensureFonts()
+    }
     refresh()
     await tick()
     await saveDocument(pages, settings, doc, page, format, progress)
@@ -506,13 +549,16 @@ async function init() {
   sync()
   elm('#preview-busy').hidden = false
   try {
-    await Promise.all([document.fonts.load('40px Intro','植物'),document.fonts.load('40px Extra','气')])
+    await Promise.all([
+      document.fonts.load('40px Intro', '植物'),
+      document.fonts.load('40px Extra', '气'),
+    ])
   } catch {
     toast('默认字迹未加载，暂时使用系统字体。')
   }
   ready = true
   elm('#preview-busy').hidden = true
-  if(!doc.name&&!doc.text&&!changed)load(demo())
+  if (!doc.name && !doc.text && !changed) load(demo())
   else refresh()
   loadStyles()
     .then((items) => {

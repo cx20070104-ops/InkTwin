@@ -1,6 +1,5 @@
 import {
   elm,
-  all,
   ctx,
   crop,
   canvasBlob,
@@ -14,12 +13,14 @@ import {
   loadBase,
   type InkStyle,
 } from './core.ts'
-import { dialog, button, actions, close, content, feedback, toast, icons } from './ui.ts'
+import { dialog, button, actions, close, content, feedback, toast } from './ui.ts'
 import { sampleImage } from './import.ts'
 import { recognize, stopInference } from './inference.ts'
-import { evenRows, scan, extract, bounds, type Glyph, type Scan } from './vision.ts'
-import { personalize } from './style.ts'
+import { evenRows, scan, extract, splitPositions, bounds, type Glyph, type Scan } from './vision.ts'
+import { loadTransfer } from './transfer.ts'
+import { adapt, glyph, square, personalize } from './style.ts'
 
+const stored = new WeakSet<InkStyle>()
 type Saved = Omit<InkStyle, 'variants'> & { variants: Record<string, Blob[]> }
 function database<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T>) {
   return new Promise<T>((ok, fail) => {
@@ -46,6 +47,7 @@ async function persist(style: InkStyle) {
   for (const [c, imgs] of Object.entries(style.variants))
     data.variants[c] = await Promise.all(imgs.map((im) => canvasBlob(im)))
   await database('readwrite', (store) => store.put(data))
+  stored.add(style)
 }
 export async function loadStyles() {
   const result: InkStyle[] = []
@@ -63,7 +65,9 @@ export async function loadStyles() {
         }),
       )
     }
-    result.push({ ...profile, variants })
+    const style = { ...profile, variants }
+    stored.add(style)
+    result.push(style)
   }
   return result
 }
@@ -77,15 +81,25 @@ export function manageStyles(
     const row = document.createElement('div')
     row.className = 'manage-line'
     const span = document.createElement('span')
-    span.textContent = style.name + ' · ' + Object.keys(style.variants).length + ' 字'
+    span.textContent =
+      style.name +
+      ' · ' +
+      Object.keys(style.variants).length +
+      ' 字 · ' +
+      (stored.has(style) ? '已保存' : '仅本次')
     row.append(span)
     content.append(row)
     button(
       '使用',
       async () => {
-        await loadBase(style.base)
-        use(style)
-        close()
+        try {
+          await Promise.all([loadBase(style.base), style.code && loadTransfer()])
+          if (!row.isConnected) return
+          use(style)
+          close()
+        } catch (e) {
+          if (row.isConnected) feedback(errorText(e))
+        }
       },
       'link',
       row,
@@ -97,16 +111,18 @@ export function manageStyles(
           del.textContent = '确认删除'
           return
         }
-        del.disabled=true
+        del.disabled = true
         try {
-          await database('readwrite', (s) => s.delete(style.id))
+          if (stored.has(style)) await database('readwrite', (s) => s.delete(style.id))
         } catch {
-          del.disabled=false;feedback('浏览器存储不可用，未能确认删除。')
+          del.disabled = false
+          feedback('浏览器存储不可用，未能确认删除。')
           return
         }
         remove(style.id)
+        const wasOpen = row.isConnected
         row.remove()
-        if (!content.querySelector('.manage-line')) close()
+        if (wasOpen && !content.querySelector('.manage-line')) close()
       },
       'danger',
       row,
@@ -116,19 +132,84 @@ export function manageStyles(
 }
 const prompt = '春天的风从哪里来\n我在纸上写下今天\n山水之间日月星光'
 type Use = (s: InkStyle) => void
-export function learn(use: Use, text: string) {
-  let chosen: Glyph[] = []
+export function compareStyle(style: InkStyle, text: string, ink: string, use: Use) {
+  dialog(
+    '对照字迹',
+    '<p id="compare-info"></p><label for="compare-input">试写文字</label><input class="text-input" id="compare-input" placeholder="输入最多 8 个汉字、字母或数字" maxlength="16"><p class="hint">上排是基础字形，下排是应用个人字迹的结果。原笔迹取自样本，推断字由模型调整，未采集的字母和数字沿用基础字体。</p><div class="compare-list"></div><p class="hint">补写会保留本次样本，生成一份新的字迹。原来的版本仍可使用。</p>',
+    true,
+  )
+  elm('#compare-info').textContent =
+    style.name +
+    ' · ' +
+    bases[style.base] +
+    ' · ' +
+    (style.mode === 'deep' ? 'DINOv2 Base + ' : '') +
+    'InkTwin FlowNet' +
+    (style.code ? ' + Transfer' : '')
+  const field = elm<HTMLInputElement>('#compare-input')
+  const list = elm('.compare-list')
+  const letters = (s: string) => chars(s).filter((c) => han(c) || /[a-zA-Z0-9]/.test(c))
+  const pool = [...new Set(letters(text))]
+  const written = Object.keys(style.variants)
+  const novel = pool.filter((c) => han(c) && !style.variants[c])
+  const seen = [...new Set([...pool.filter((c) => style.variants[c]), ...written])].slice(0, 4)
+  field.value = [...new Set([...seen, ...novel, ...written, ...letters('风吹过树叶的声音')])]
+    .slice(0, 8)
+    .join('')
+  const update = () => {
+    list.replaceChildren()
+    for (const ch of letters(field.value).slice(0, 8)) {
+      const tile = document.createElement('div')
+      const origin = document.createElement('span')
+      const source = square(glyph(ch, style.base), 112)
+      const g = ctx(112, 112)
+      const direct = !!style.variants[ch]
+      if (direct || han(ch)) g.drawImage(adapt(ch, style, ink, 0), 0, 0)
+      else {
+        g.drawImage(source, 0, 0)
+        g.globalCompositeOperation = 'source-in'
+        g.fillStyle = ink
+        g.fillRect(0, 0, 112, 112)
+      }
+      origin.textContent = direct ? '原笔迹' : han(ch) ? '推断' : '基础'
+      if (direct) origin.className = 'original'
+      tile.append(document.createTextNode(ch), source, g.canvas, origin)
+      list.append(tile)
+    }
+  }
+  field.oninput = (e) => {
+    if (!(e as InputEvent).isComposing) update()
+  }
+  field.addEventListener('compositionend', update)
+  update()
+  button('关闭', close)
+  button('补写常用字', () => learn(use, text, style), 'primary')
+}
+export function learn(use: Use, text: string, previous?: InkStyle) {
+  let chosen: Glyph[] = previous
+    ? Object.entries(previous.variants).flatMap(([char, bitmaps]) =>
+        bitmaps.map((bitmap) => ({ char, bitmap })),
+      )
+    : []
   const common = new Map<string, number>()
-  for (const ch of chars(text).filter(han)) common.set(ch, (common.get(ch) || 0) + 1)
-  const targets = [
+  for (const ch of chars(text.replace(/\[图\d+\]/g, '')).filter(han))
+    common.set(ch, (common.get(ch) || 0) + 1)
+  const allTargets = [
     ...new Set([
       ...Array.from(common)
         .sort((a, b) => b[1] - a[1])
         .map((p) => p[0]),
       ...chars(prompt),
     ]),
-  ].slice(0, 24)
-  let example = '我的字迹'
+  ]
+  const targets = previous
+    ? allTargets
+        .filter((c) => !previous.variants[c])
+        .concat(allTargets.filter((c) => !!previous.variants[c]))
+        .slice(0, 24)
+    : allTargets.slice(0, 24)
+  let example = previous ? previous.name.slice(0, 19) + ' · 补写' : '我的字迹'
+  let backToLines: (() => void) | undefined
   const tabs =
     '<div class="learn-tabs"><button id="upload-tab"><i data-lucide="upload"></i>上传样本</button><button id="pad-tab"><i data-lucide="pen-line"></i>直接手写</button></div>'
   function tab(active: string) {
@@ -138,13 +219,32 @@ export function learn(use: Use, text: string) {
     if (chosen.length) button('查看已采集的 ' + chosen.length + ' 个字', review)
   }
   function start() {
+    backToLines = undefined
     dialog(
       '学习我的字迹',
       tabs +
         '<p>把写过的笔记拍下来，或照着下面的文字写几行。建议用深色笔和白纸，横向书写，字与字之间稍微留空。</p><button class="drop" id="choose-sample"><i data-lucide="file-up"></i><span><strong>选择字迹样本</strong> 或拖到这里</span><small>JPG、PNG、WebP 或 PDF · 最大 32 MB</small></button><input type="file" id="sample-file" accept=".jpg,.jpeg,.png,.webp,.pdf,.bmp" hidden><h3>推荐抄写</h3><p class="reference"></p><p class="hint">请使用自己或已获授权的字迹。学习在当前浏览器里完成，原文件不会上传。</p>',
     )
     tab('upload')
-    elm('.reference').innerText = prompt
+    const reference = elm('.reference')
+    reference.innerText = prompt
+    if (common.size >= 4) {
+      const toggle = button(
+        '按当前文稿推荐常用字',
+        () => {
+          const recommended = reference.innerText !== prompt
+          reference.innerText = recommended
+            ? prompt
+            : targets
+                .join('')
+                .match(/.{1,8}/gu)!
+                .join('\n')
+          toggle.textContent = recommended ? '按当前文稿推荐常用字' : '切换到通用抄写句'
+        },
+        'link small',
+      )
+      reference.before(toggle)
+    }
     const file = elm<HTMLInputElement>('#sample-file')
     const btn = elm('#choose-sample')
     btn.onclick = () => file.click()
@@ -163,7 +263,7 @@ export function learn(use: Use, text: string) {
     try {
       const { canvas, count } = await sampleImage(file, num)
       if (ctl.signal.aborted) return
-      example = basename(file.name).slice(0, 22) || '我的字迹'
+      if (!previous) example = basename(file.name).slice(0, 22) || '我的字迹'
       editor(canvas, file, num, count)
     } catch (e) {
       if (!ctl.signal.aborted) {
@@ -172,7 +272,14 @@ export function learn(use: Use, text: string) {
       }
     }
   }
-  function editor(src: HTMLCanvasElement, file: File, num: number, count: number) {
+  function editor(
+    src: HTMLCanvasElement,
+    file: File,
+    num: number,
+    count: number,
+    recovered?: Scan,
+    strength = 24,
+  ) {
     const ctl = new AbortController()
     dialog(
       '核对样本',
@@ -219,6 +326,11 @@ export function learn(use: Use, text: string) {
           feedback('一次最多采集 600 个字，请取消部分行后重试。')
           return
         }
+        const prior = [...chosen]
+        backToLines = () => {
+          chosen = prior
+          editor(src, file, num, count, data, Number(threshold.value))
+        }
         chosen.push(...more)
         review()
       },
@@ -241,16 +353,62 @@ export function learn(use: Use, text: string) {
         field.setAttribute('aria-label', '第 ' + (i + 1) + ' 行文字')
         field.placeholder = '请在此输入这一行文字'
         field.value = line.text
+        field.disabled = !line.active
         field.maxLength = 130
         field.oninput = () => {
           line.text = field.value
+          if (line.cuts?.length !== chars(field.value).length + 1) line.cuts = undefined
+          updateCuts()
         }
         check.onchange = () => {
           line.active = check.checked
           field.disabled = !check.checked
         }
         const image = crop(data.ink, line, Math.min(1, 1300 / line.w, 125 / line.h))
-        row.append(check, image, field)
+        const splitter = document.createElement('div')
+        splitter.className = 'cut-strip'
+        splitter.style.width = Math.min(1300, Math.round((62 * line.w) / line.h)) + 'px'
+        splitter.append(image)
+        function updateCuts() {
+          const letters = chars(line.text)
+          const cuts = line.cuts ?? splitPositions(data, line)
+          splitter.querySelectorAll('button').forEach((b) => b.remove())
+          if (!cuts.length || letters.length < 2) return
+          for (let n = 1; n < cuts.length - 1; n++) {
+            const handle = document.createElement('button')
+            handle.type = 'button'
+            handle.setAttribute(
+              'aria-label',
+              '调整「' + letters[n - 1] + '」和「' + letters[n] + '」的分界',
+            )
+            handle.title = '拖移或使用方向键调整分界'
+            handle.style.left = (cuts[n] / line.w) * 100 + '%'
+            const move = (v: number) => {
+              const k = limit(Math.round(v), cuts[n - 1] + 1, cuts[n + 1] - 1)
+              cuts[n] = k
+              line.cuts = cuts
+              handle.style.left = (k / line.w) * 100 + '%'
+            }
+            handle.onpointerdown = (e) => {
+              e.preventDefault()
+              handle.setPointerCapture(e.pointerId)
+            }
+            handle.onpointermove = (e) => {
+              if (!handle.hasPointerCapture(e.pointerId)) return
+              const rect = image.getBoundingClientRect()
+              move(((e.clientX - rect.left) * line.w) / rect.width)
+            }
+            handle.onkeydown = (e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault()
+                move(cuts[n] + (e.key === 'ArrowRight' ? 1 : -1) * Math.max(1, line.w / 300))
+              }
+            }
+            splitter.append(handle)
+          }
+        }
+        updateCuts()
+        row.append(check, splitter, field)
         if (line.confidence != null && line.confidence < 0.8) {
           const warn = document.createElement('small')
           warn.textContent = '这行的识别结果可能有误，请核对。'
@@ -268,6 +426,9 @@ export function learn(use: Use, text: string) {
       const run = elm<HTMLButtonElement>('#ocr')
       run.disabled = true
       try {
+        data.lines.forEach((line) => {
+          line.cuts = undefined
+        })
         await recognize(
           data,
           (msg) => {
@@ -278,7 +439,7 @@ export function learn(use: Use, text: string) {
         )
         if (epoch !== current || ctl.signal.aborted) return
         rows()
-        status('已识别 ' + data.lines.length + ' 行。请检查漏字、重复字和标点。')
+        status('已识别 ' + data.lines.length + ' 行。先核对文字，再拖动蓝色分界线调整切字。')
       } catch {
         if (epoch === current && !ctl.signal.aborted) {
           rows()
@@ -321,10 +482,20 @@ export function learn(use: Use, text: string) {
       rows()
     }
     elm('#ocr').onclick = () => void ocr()
-    rescan()
-    void ocr()
+    if (recovered) {
+      data = recovered
+      threshold.value = String(strength)
+      threshold.style.setProperty('--percent', (strength - 5) / 0.87 + '%')
+      elm('#scanned').replaceChildren(data.ink)
+      rows()
+      status('拖动分界线或修改文字后重新提取。')
+    } else {
+      rescan()
+      void ocr()
+    }
   }
   function pad() {
+    backToLines = undefined
     dialog(
       '学习我的字迹',
       tabs +
@@ -421,6 +592,7 @@ export function learn(use: Use, text: string) {
     )
     const name = elm<HTMLInputElement>('#style-name')
     name.value = example
+    if (previous?.mode === 'deep') elm<HTMLInputElement>('#deep').checked = true
     const active = new Set(chosen)
     function count() {
       elm('#selected').textContent = '已选 ' + active.size + ' / ' + chosen.length + ' 个字'
@@ -453,7 +625,7 @@ export function learn(use: Use, text: string) {
       log.textContent = msg
       log.scrollIntoView({ block: 'nearest' })
     }
-    button('返回', start)
+    button('返回', backToLines ?? start)
     const apply = button(
       '学习并应用',
       async () => {
@@ -507,5 +679,6 @@ export function learn(use: Use, text: string) {
       'primary',
     )
   }
-  start()
+  if (previous) pad()
+  else start()
 }

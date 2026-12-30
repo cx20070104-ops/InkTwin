@@ -13,6 +13,7 @@ import {
   type InkStyle,
   type Progress,
 } from './core.ts'
+import { encodeWriter, decodeWriter, loadTransfer } from './transfer.ts'
 import { evaluate } from './inference.ts'
 import { bounds, type Glyph } from './vision.ts'
 type Raster = HTMLCanvasElement
@@ -43,7 +44,7 @@ export function clearGlyphs() {
   basis.clear()
   rendered.clear()
 }
-function square(im: Raster, size = 48) {
+export function square(im: Raster, size = 48) {
   const g = ctx(size, size)
   const ratio = (size * 0.75) / Math.max(im.width, im.height)
   const w = Math.max(1, Math.round(ratio * im.width)),
@@ -210,8 +211,15 @@ export async function personalize(
   )
   const weight = limit(median(weights) * 1.2, -0.52, 0.85)
   const latent = fit(best.norms.map(features), fields, confidence)
+  let code: number[] | undefined
+  if (chinese.length >= 4) {
+    report('正在学习不同汉字的结构变化')
+    await loadTransfer()
+    code = encodeWriter(best.norms, targets, fields, confidence)
+  }
   return {
     ...latent,
+    code,
     base: best.key,
     variants,
     name,
@@ -233,11 +241,14 @@ function bilinear(data: ArrayLike<number>, stride: number, x: number, y: number,
   )
 }
 export function warp(source: Raster, style: InkStyle) {
-  const x = features(normalized(source))
-  const delta = style.field.map((base, k) => {
-    const residual = x.reduce((sum, v, i) => sum + v * style.adapter[i][k], 0)
-    return base + limit(residual, -1.4, 1.4)
-  })
+  const query = normalized(source)
+  const x = features(query)
+  const delta = style.code
+    ? decodeWriter(query, style.code)
+    : style.field.map((base, k) => {
+        const residual = x.reduce((sum, v, i) => sum + v * style.adapter[i][k], 0)
+        return base + limit(residual, -1.4, 1.4)
+      })
   const size = 112
   const alpha = opacity(square(source, size))
   const g = ctx(size, size),

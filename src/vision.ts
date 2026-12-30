@@ -3,6 +3,7 @@ export type Line = Box & {
   text: string
   confidence?: number
   centers?: number[]
+  cuts?: number[]
   original?: string
   active: boolean
 }
@@ -181,14 +182,20 @@ export function partition(profile: number[], letters: string[], centers?: number
   edges.push(width)
   return edges
 }
-export function extract(data: Scan, line: Line): Glyph[] {
+export function splitPositions(data: Scan, line: Line) {
   const { mask, ink } = data,
     w = ink.width
   const letters = chars(line.text)
   const counts = Array<number>(line.w).fill(0)
   for (let x = 0; x < line.w; x++)
     for (let y = line.y; y < line.y + line.h; y++) counts[x] += mask[y * w + line.x + x]
-  const edges = partition(counts, letters, line.centers)
+  return partition(counts, letters, line.centers)
+}
+export function extract(data: Scan, line: Line): Glyph[] {
+  const { mask, ink } = data,
+    w = ink.width
+  const letters = chars(line.text)
+  const edges = line.cuts?.length === letters.length + 1 ? line.cuts : splitPositions(data, line)
   const result: Glyph[] = []
   for (let i = 0; i < edges.length - 1; i++) {
     const box = bounds(mask, w, {
