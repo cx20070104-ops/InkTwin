@@ -99,6 +99,15 @@ try {
   const summary = await el('#symbol-audit').innerText()
   console.log(summary.slice(0, 250))
   assert.doesNotMatch(summary, /undefined|NaN/)
+  assert.match(summary, /16 个数字或字母预测笔形/)
+  if (summary.includes('逐字预测通过验证')) {
+    await click('暂停逐字预测')
+    await el('#compare').click()
+    assert.match(await el('#symbol-audit').innerText(), /已暂停逐字预测/)
+    await click('恢复逐字预测')
+    await el('#compare').click()
+    await el('#symbol-audit summary').click()
+  }
   await writeFile(resolve(out, 'summary.txt'), summary)
   await shot('audit')
   await p.setViewportSize({ width: 320, height: 733 })

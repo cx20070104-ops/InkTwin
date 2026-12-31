@@ -16,15 +16,7 @@ import {
 } from './core.ts'
 import { symbolSet } from './math/symbols.ts'
 import { encodeWriter, decodeWriter, loadTransfer } from './transfer.ts'
-import {
-  bilinear,
-  distill,
-  loadRefine,
-  nativeStyle,
-  nativeTune,
-  refine,
-  tuneSplit,
-} from './refine.ts'
+import { bilinear, distill, loadRefine, nativeStyle, nativeTune, refine, tuneSplit } from './refine.ts'
 import { evaluate } from './inference.ts'
 import { adjust, calibrate } from './calibrate.ts'
 import { bounds, type Glyph } from './vision.ts'
@@ -112,8 +104,7 @@ async function encode(ims: Raster[]) {
     input = new Float32Array(n * 3)
   for (let c = 0; c < 3; c++)
     for (let j = 0; j < n; j++) {
-      input[c * n + j] =
-        (rgb[4 * j + c] / 255 - [0.485, 0.456, 0.406][c]) / [0.229, 0.224, 0.225][c]
+      input[c * n + j] = (rgb[4 * j + c] / 255 - [0.485, 0.456, 0.406][c]) / [0.229, 0.224, 0.225][c]
     }
   const tokens = await evaluate('dino', input, [1, 3, 224, 224])
   if (tokens.length !== 257 * 768) throw Error('视觉特征维度异常。')
@@ -183,8 +174,7 @@ export async function personalize(
   }
   const chinese = samples.filter((s) => han(s.char))
   const unique = distinctHan(chinese)
-  if (engine !== 'off' && unique.length < 16)
-    throw Error('增强需要至少 16 个不同汉字，请继续采集。')
+  if (engine !== 'off' && unique.length < 16) throw Error('增强需要至少 16 个不同汉字，请继续采集。')
   if (engine === 'personal' || engine === 'calibrated') {
     // Compute the base, writer code and ink ratio from 16 references only.
     // The audit targets are never sent to the loopback training process.
@@ -231,9 +221,7 @@ export async function personalize(
     for (const g of unique.slice(16, end))
       input.push(normalized(glyph(g.char, profile.base)), normalized(g.bitmap))
     await loadRefine()
-    report(
-      '正在本机微调 Qwen，每轮用 ' + validation + ' 个验证字检查效果。首次运行可能需要几分钟。',
-    )
+    report('正在本机微调 Qwen，每轮用 ' + validation + ' 个验证字检查效果。首次运行可能需要几分钟。')
     const { initial, vector, tuning } = await nativeTune(input, profile, train, validation, signal)
     report('正在检查未参与微调和选轮次的 ' + count + ' 个字')
     profile.refinement = { engine, vector, tuning, initial }
@@ -292,8 +280,7 @@ export async function personalize(
     for (let i = 0; i < count; i++) fields.push(Array.from(pred.subarray(72 * i, 72 * (i + 1))))
   }
   const confidence = best.losses.map(
-    (loss, i) =>
-      limit((best.local[i] ?? 0.65) ** 2 * 2.1, 0.25, 1.5) * limit(1.45 - 3 * loss, 0.25, 1),
+    (loss, i) => limit((best.local[i] ?? 0.65) ** 2 * 2.1, 0.25, 1.5) * limit(1.45 - 3 * loss, 0.25, 1),
   )
   const weights = targets.map((a, i) =>
     Math.log((a.reduce((s, v) => s + v, 0) + 1) / (best.norms[i].reduce((s, v) => s + v, 0) + 1)),
@@ -471,13 +458,23 @@ function compareHeldOut(trial: InkStyle, holdout: Glyph[], initialVector?: numbe
   }
   return stats
 }
+export function prediction(
+  char: string,
+  style: InkStyle,
+  choice: 'current' | 'transfer' | 'base' = 'current',
+) {
+  const basis = glyph(char, style.base)
+  if (choice === 'base') return square(basis, 112)
+  return warp(basis, choice === 'transfer' ? { ...style, refinement: undefined } : style)
+}
 export function adapt(char: string, style: InkStyle, color: string, variant: number) {
   const originals = style.variants[char]
   const index = originals ? variant % originals.length : -1
-  const key = style.id + color + char + index
+  const preference = originals ? undefined : style.printChoices?.[char]
+  const key = style.id + color + char + index + (preference || '')
   const hit = rendered.get(key)
   if (hit) return hit
-  const im = originals ? square(originals[index], 112) : warp(glyph(char, style.base), style)
+  const im = originals ? square(originals[index], 112) : prediction(char, style, preference)
   const g = ctx(im.width, im.height)
   g.drawImage(im, 0, 0)
   g.globalCompositeOperation = 'source-in'

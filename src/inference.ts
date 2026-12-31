@@ -1,6 +1,7 @@
 import { ctx, limit, mean, type Progress } from './core.ts'
+import { decodeGreedy } from './proof.ts'
 import type { Scan, Line } from './vision.ts'
-export type Job = 'det' | 'ocr' | 'dino' | 'flow' | 'formula'
+export type Job = 'det' | 'ocr' | 'dino' | 'flow' | 'formula' | 'tiles'
 let worker: Worker | undefined
 type Pending = { resolve: (v: Float32Array) => void; reject: (e: Error) => void; timer: number }
 const queue = new Map<number, Pending>()
@@ -89,3 +90,43 @@ export async function recognize(scan: Scan, report: Progress, maxLines = 50, sig
   }
   return lines.map((l) => l.text).join('\n')
 }
+
+// Compare isolated glyphs at two scales. The model sees ink, never the text
+// label that the caller will later compare with its predictions.
+export async function inspectLetters(images: HTMLCanvasElement[], signal?: AbortSignal) {
+  if (images.length < 1 || images.length > 12) throw Error('请分批检查字形。')
+  const size = 48,
+    area = size * size,
+    count = images.length * 2
+  const data = new Float32Array(count * 3 * area)
+  const g = ctx(size, size)
+  g.imageSmoothingQuality = 'high'
+  images.forEach((image, i) => {
+    for (const [j, side] of [size, 42].entries()) {
+      g.clearRect(0, 0, size, size)
+      g.drawImage(image, (size - side) / 2, (size - side) / 2, side, side)
+      const a = g.getImageData(0, 0, size, size).data
+      const start = (i * 2 + j) * 3 * area
+      for (let p = 0; p < area; p++) {
+        const v = 1 - a[p * 4 + 3] / 127.5
+        data[start + p] = data[start + area + p] = data[start + 2 * area + p] = v
+      }
+    }
+  })
+  signal?.throwIfAborted()
+  const [result, words] = await Promise.all([
+    evaluate('tiles', data, [count, 3, size, size]),
+    dictionary ?? fetch('./assets/dict.json').then((r) => r.json() as Promise<string[]>),
+  ])
+  signal?.throwIfAborted()
+  dictionary = words
+  const stride = result.length / count
+  if (stride % 2 || !stride) throw Error('模型返回的字形数量不一致。')
+  return images.map((_, i) =>
+    [0, 1].map((j) => {
+      const start = (i * 2 + j) * stride
+      return decodeGreedy(result.subarray(start, start + stride), words)
+    }),
+  )
+}
+export const inDictionary = (c: string) => dictionary?.includes(c) ?? true

@@ -21,26 +21,19 @@ import {
 import { analyzeMath, readable } from './math/document.ts'
 import { editMath, type TextSelection } from './math/editor.ts'
 import { science } from './math/examples.ts'
+import { selectedPlan, profileKey } from './proof.ts'
+import { review } from './review.ts'
 import { paginate, type Page } from './layout.ts'
 import { paint, saveDocument } from './render.ts'
+import { joinCoverage } from './joins.ts'
+import { suggestedSpacing } from './hand-spacing.ts'
 import { loadProfileModels } from './refine.ts'
 import { coverage, clearGlyphs } from './style.ts'
 import { imageOptions } from './figure.ts'
 import { demo, demoText } from './demo.ts'
 import { importFile, isPicture, insertPicture } from './import.ts'
 import { learn, loadStyles, manageStyles, compareStyle } from './learn.ts'
-import {
-  toast,
-  progress,
-  busy,
-  dialog,
-  button,
-  content,
-  icons,
-  help,
-  close,
-  confirm,
-} from './ui.ts'
+import { toast, progress, busy, dialog, button, content, icons, help, close, confirm } from './ui.ts'
 
 const input = (id: string) => elm<HTMLInputElement>('#' + id)
 const text = elm<HTMLTextAreaElement>('#text'),
@@ -103,10 +96,15 @@ function expand() {
   icons()
 }
 elm('#expand').onclick = expand
+function printSettings(): Settings {
+  const style = settings.style
+  if (!style || !doc.review || doc.review.profile !== profileKey(style)) return settings
+  return { ...settings, style: { ...style, printChoices: selectedPlan(doc, style) } }
+}
 function showPage(idx: number, top = false) {
   page = limit(idx, 0, pages.length - 1)
   if (!ready) return
-  const c = paint(pages[page], settings)
+  const c = paint(pages[page], printSettings())
   paper.replaceChildren(c)
   paper.setAttribute('aria-label', '第 ' + (page + 1) + ' 页手写稿预览')
   elm('#page-number').textContent = page + 1 + ' / ' + pages.length
@@ -164,11 +162,18 @@ function refresh() {
   display.hidden = !settings.style
   if (settings.style) {
     const draft = manuscript()
+    const joined = joinCoverage(pages, settings.style)
     const n = coverage(
-      readable(draft, draft === doc.text ? math : analyzeMath(draft)),
+      joined?.rest ?? readable(draft, draft === doc.text ? math : analyzeMath(draft)),
       settings.style,
     )
-    display.textContent = '原笔迹 ' + n.direct + ' 字 · 其余 ' + n.inferred + ' 字'
+    display.textContent =
+      (joined?.units ? '连笔 ' + joined.units + ' 处 · ' : '') +
+      '原笔迹 ' +
+      (n.direct + (joined?.direct ?? 0)) +
+      ' 字 · 其余 ' +
+      n.inferred +
+      ' 字'
   }
   showPage(page)
 }
@@ -247,12 +252,7 @@ function replace(next: Sheet, edit = true) {
 }
 function withReplace(action: () => void) {
   if (changed && doc.text.trim())
-    confirm(
-      '替换当前文稿？',
-      '新的内容将替换当前文稿。可以用撤销恢复上一次编辑。',
-      '替换文稿',
-      action,
-    )
+    confirm('替换当前文稿？', '新的内容将替换当前文稿。可以用撤销恢复上一次编辑。', '替换文稿', action)
   else action()
 }
 elm('#new-doc').onclick = () =>
@@ -285,8 +285,7 @@ function formulaDialog(
     refresh()
     const idx = pages.findIndex((p) =>
       p.some(
-        (r) =>
-          r.type !== 'image' && r.formulas && [...r.formulas.values()].some((f) => f.end === pos),
+        (r) => r.type !== 'image' && r.formulas && [...r.formulas.values()].some((f) => f.end === pos),
       ),
     )
     if (idx >= 0) showPage(idx, idx !== page)
@@ -446,7 +445,33 @@ document.addEventListener('paste', (e) => {
     void pictures(files)
   }
 })
+let undoSpacing: { style: InkStyle; previous: number } | undefined
+const handSpacing = elm<HTMLButtonElement>('#hand-spacing')
+handSpacing.onclick = () => {
+  const style = settings.style
+  if (!style?.handSpacing) return
+  if (undoSpacing?.style === style) {
+    settings.spacing = undoSpacing.previous
+    undoSpacing = undefined
+  } else {
+    undoSpacing = { style, previous: settings.spacing }
+    settings.spacing = suggestedSpacing(style.handSpacing, settings.size)
+  }
+  sync()
+}
 function sync() {
+  const rhythm = settings.style?.handSpacing
+  if (undoSpacing && undoSpacing.style !== settings.style) {
+    settings.spacing = undoSpacing.previous
+    undoSpacing = undefined
+  }
+  handSpacing.hidden = !rhythm
+  if (rhythm) {
+    const estimate = suggestedSpacing(rhythm, settings.size)
+    if (undoSpacing) settings.spacing = estimate
+    handSpacing.textContent = undoSpacing ? '撤销我的字距' : '采用我的字距 · ' + estimate + ' px'
+    handSpacing.title = '依据 ' + rhythm.lines + ' 行、' + rhythm.pairs + ' 对相邻汉字估计，随字号变化'
+  }
   font.replaceChildren()
   for (const [key, value] of Object.entries(bases)) font.add(new Option(value, key))
   for (const style of styles) font.add(new Option(style.name, style.id))
@@ -454,6 +479,7 @@ function sync() {
   font.style.fontFamily = fontFamily(settings.style?.base || settings.base)
   elm('#profile-links').hidden = !styles.length
   elm('#compare').hidden = !settings.style
+  elm('#proof').hidden = !settings.style
   elm('#manage').hidden = !styles.length
   for (const b of all('[data-paper]'))
     b.setAttribute('aria-pressed', String(b.dataset.paper === settings.paper))
@@ -509,8 +535,7 @@ input('color').onchange = () => {
     .value.slice(1)
     .match(/../g)!
     .map((s) => parseInt(s, 16))
-  if (0.2126 * r + 0.7152 * g + 0.0722 * b > 188)
-    toast('这种墨水在白纸上比较浅，导出前请检查预览。')
+  if (0.2126 * r + 0.7152 * g + 0.0722 * b > 188) toast('这种墨水在白纸上比较浅，导出前请检查预览。')
 }
 input('color').oninput = () => {
   settings.color = input('color').value
@@ -518,6 +543,7 @@ input('color').oninput = () => {
 }
 for (const key of rangeKeys)
   input(key).oninput = () => {
+    if (key === 'spacing') undoSpacing = undefined
     settings[key] = Number(input(key).value)
     sync()
   }
@@ -537,6 +563,7 @@ elm('#shuffle').onclick = () => {
   view('preview')
 }
 elm('#reset').onclick = () => {
+  undoSpacing = undefined
   settings = { ...defaults }
   clearGlyphs()
   sync()
@@ -569,6 +596,26 @@ function useStyle(style: InkStyle) {
 elm('#learn').onclick = () => {
   void ensureFonts()
   learn(useStyle, manuscript(), undefined, false, settings.base)
+}
+elm('#proof').onclick = () => {
+  const style = settings.style
+  if (!style) return
+  const raw = manuscript()
+  const body = joinCoverage(pages, style)?.rest ?? readable(raw, analyzeMath(raw))
+  review(
+    doc,
+    body,
+    style,
+    (plan) => {
+      snapshot()
+      changed = true
+      doc.review = plan
+      refresh()
+      view('preview')
+      toast('已应用到当前文稿，可撤销。')
+    },
+    (char) => learn(useStyle, char, style),
+  )
 }
 elm('#compare').onclick = () => {
   if (settings.style) compareStyle(settings.style, manuscript(), settings.color, useStyle)
@@ -618,7 +665,7 @@ function save(format: 'pdf' | 'png' | 'zip', acknowledged = false) {
     }
     refresh()
     await tick()
-    await saveDocument(pages, settings, doc, page, format, progress)
+    await saveDocument(pages, printSettings(), doc, page, format, progress)
     toast('已生成 ' + format.toUpperCase() + '，请查看浏览器下载。')
   })
 }

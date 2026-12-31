@@ -1,0 +1,963 @@
+{
+  "revision": "d50d12f162efc7bde4ce60f64b03949c56c9f317",
+  "fonts": [
+    {
+      "key": "alexbrush",
+      "face": "Alex Brush",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/alexbrush/AlexBrush-Regular.ttf",
+      "oid": "8b36aaac645aa1691f0efbf128799d1de86cd943",
+      "license": "b596b96b81a244ded88e131d8d5edc68967b129d",
+      "split": "train"
+    },
+    {
+      "key": "allison",
+      "face": "Allison",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/allison/Allison-Regular.ttf",
+      "oid": "c04d17d4bfae7ee47f56f5604729aa4678a89989",
+      "license": "17a3a71a19b645e232f8cda00bad6e150f9c89ba",
+      "split": "train"
+    },
+    {
+      "key": "allura",
+      "face": "Allura",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/allura/Allura-Regular.ttf",
+      "oid": "dd197a26fb5d836bedb73aead3c6fc6f4c9ca864",
+      "license": "e5f81cefd10af098bb6739e165d30a4a85455629",
+      "split": "train"
+    },
+    {
+      "key": "annieuseyourtelescope",
+      "face": "Annie Use Your Telescope",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/annieuseyourtelescope/AnnieUseYourTelescope-Regular.ttf",
+      "oid": "1d2d6929065702ffc69392eb59a4f201e36a284d",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "architectsdaughter",
+      "face": "Architects Daughter",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/architectsdaughter/ArchitectsDaughter-Regular.ttf",
+      "oid": "d0d88ba0cbf5dcceac4791721becd4d75e64c31f",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "arizonia",
+      "face": "Arizonia",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/arizonia/Arizonia-Regular.ttf",
+      "oid": "8fee5a13a57a891d517a88179755d55f575ef848",
+      "license": "3c0f5f8946081d85aa4820244b4e3f98602e3185",
+      "split": "train"
+    },
+    {
+      "key": "badscript",
+      "face": "Bad Script",
+      "designers": [
+        "Gaslight"
+      ],
+      "file": "ofl/badscript/BadScript-Regular.ttf",
+      "oid": "6a2aabeb4b5f7b2d6885fb8b39241c310e383528",
+      "license": "743f23da9797990a1ea749f1a48db5f1214f7321",
+      "split": "train"
+    },
+    {
+      "key": "betaniapatmos",
+      "face": "Betania Patmos",
+      "designers": [
+        "Carolina Giovagnoli"
+      ],
+      "file": "ofl/betaniapatmos/BetaniaPatmos-Regular.ttf",
+      "oid": "8be27a3202130813b7c96a56bbd095fa99102eee",
+      "license": "70be370dfd948ab4dde4fcacb22c0326d9f0a783",
+      "split": "train"
+    },
+    {
+      "key": "betaniapatmosin",
+      "face": "Betania Patmos In",
+      "designers": [
+        "Carolina Giovagnoli"
+      ],
+      "file": "ofl/betaniapatmosin/BetaniaPatmosIn-Regular.ttf",
+      "oid": "19cbbb30e9ecb0ac697e6c36fe083bf494022a97",
+      "license": "70be370dfd948ab4dde4fcacb22c0326d9f0a783",
+      "split": "train"
+    },
+    {
+      "key": "bethellen",
+      "face": "Beth Ellen",
+      "designers": [
+        "Rob Jelinski",
+        "Alyson Fraser Diaz"
+      ],
+      "file": "ofl/bethellen/BethEllen-Regular.ttf",
+      "oid": "ee42cc8b905ee594d49e272afd9494d8f4639164",
+      "license": "2e07ce9cd1c32b01f70fcf63ee4f1c9f051376c0",
+      "split": "train"
+    },
+    {
+      "key": "bilbo",
+      "face": "Bilbo",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/bilbo/Bilbo-Regular.ttf",
+      "oid": "b76f5e6e157d78ad0111840f70a48ea5d014b05b",
+      "license": "22341e6857ced1969d9a03b8c51803e39d9e5ef5",
+      "split": "train"
+    },
+    {
+      "key": "birthstone",
+      "face": "Birthstone",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/birthstone/Birthstone-Regular.ttf",
+      "oid": "ecb4e9d18868e9e8e5d57ba1e354241087797d26",
+      "license": "b7e3bc91c2a56ffc16d215e12d937312d8a97628",
+      "split": "train"
+    },
+    {
+      "key": "bonbon",
+      "face": "Bonbon",
+      "designers": [
+        "Cyreal"
+      ],
+      "file": "ofl/bonbon/Bonbon-Regular.ttf",
+      "oid": "d2323d3686b2f1c20bcb34ac11a1e3728a2ca4c7",
+      "license": "a17ad590d036ec842f99175a322c617aefa8fc00",
+      "split": "test"
+    },
+    {
+      "key": "borel",
+      "face": "Borel",
+      "designers": [
+        "Rosalie Wagner"
+      ],
+      "file": "ofl/borel/Borel-Regular.ttf",
+      "oid": "4b440768cc833cd29ee1dc88d4b9fd4d09702336",
+      "license": "3bad1d8e2a2f1c48cbdc690e1206e7b9329baf87",
+      "split": "dev"
+    },
+    {
+      "key": "caramel",
+      "face": "Caramel",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/caramel/Caramel-Regular.ttf",
+      "oid": "87ded6143ce512f28b6bfc30de410147ccc207d7",
+      "license": "f2a9131ee49f368a1db29bbdd8ab22a5ea821767",
+      "split": "train"
+    },
+    {
+      "key": "cause",
+      "face": "Cause",
+      "designers": [
+        "Saurabh Sharma"
+      ],
+      "file": "ofl/cause/Cause[wght].ttf",
+      "oid": "11902fedab836c046c692dc463605fde61af1911",
+      "license": "5ce3f9fef840cd5e2f7556a9b173b98704ec8dfd",
+      "split": "train"
+    },
+    {
+      "key": "caveat",
+      "face": "Caveat",
+      "designers": [
+        "Impallari Type"
+      ],
+      "file": "ofl/caveat/Caveat[wght].ttf",
+      "oid": "f84acf2ce2d1b3329b194749530dbaec047e6df6",
+      "license": "6e5220c9576d98dfc684e550ddf0d87f68b3edc5",
+      "split": "train"
+    },
+    {
+      "key": "caveatbrush",
+      "face": "Caveat Brush",
+      "designers": [
+        "Impallari Type"
+      ],
+      "file": "ofl/caveatbrush/CaveatBrush-Regular.ttf",
+      "oid": "fa60b5653e7607d77a16896a41bac5dba0573b12",
+      "license": "25cc0c2166fd4be442306589cc479aa4c027e9a1",
+      "split": "train"
+    },
+    {
+      "key": "cedarvillecursive",
+      "face": "Cedarville Cursive",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/cedarvillecursive/Cedarville-Cursive.ttf",
+      "oid": "61a7b8273bfee98693103a588a0c66ec73d3ebc2",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "charm",
+      "face": "Charm",
+      "designers": [
+        "Cadson Demak"
+      ],
+      "file": "ofl/charm/Charm-Regular.ttf",
+      "oid": "91423910d8845d658a97574da803a60d36dcfbfe",
+      "license": "d5578cb38ede47b23ad26b9dbfb82274fead74cf",
+      "split": "dev"
+    },
+    {
+      "key": "chilanka",
+      "face": "Chilanka",
+      "designers": [
+        "SMC",
+        "Santhosh Thottingal"
+      ],
+      "file": "ofl/chilanka/Chilanka-Regular.ttf",
+      "oid": "a69b0d9e312765843ff4f36d6864afff9efb3bde",
+      "license": "cc14f3e10402222d97f90e92a99e082300ee48ca",
+      "split": "train"
+    },
+    {
+      "key": "clickerscript",
+      "face": "Clicker Script",
+      "designers": [
+        "Astigmatic"
+      ],
+      "file": "ofl/clickerscript/ClickerScript-Regular.ttf",
+      "oid": "dd1be83ed4dd1e949593e1e7518b35162e3cbd08",
+      "license": "c3dc15f8d6a90dc72f5f300631c32fc38289b145",
+      "split": "train"
+    },
+    {
+      "key": "comforter",
+      "face": "Comforter",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/comforter/Comforter-Regular.ttf",
+      "oid": "0299544c1ed2b5873983f4b3b7728f1e98bb5fb9",
+      "license": "f6eb1e54240d24e992169fa677eea265a9942ecd",
+      "split": "train"
+    },
+    {
+      "key": "comicneue",
+      "face": "Comic Neue",
+      "designers": [
+        "Craig Rozynski",
+        "Hrant Papazian"
+      ],
+      "file": "ofl/comicneue/ComicNeue-Regular.ttf",
+      "oid": "88e9417f0e247c141adbcaa2464107d8d5b55aa1",
+      "license": "1a1fefa43bba6bb1b5a2530d780b3fa0d122cb43",
+      "split": "train"
+    },
+    {
+      "key": "cookie",
+      "face": "Cookie",
+      "designers": [
+        "Ania Kruk"
+      ],
+      "file": "ofl/cookie/Cookie-Regular.ttf",
+      "oid": "59d62df8c13b00087ebb3fc0c56aea6f2b6fe324",
+      "license": "f576def672ad3e9e4e5ec94e6821d86cccfc202f",
+      "split": "test"
+    },
+    {
+      "key": "corinthia",
+      "face": "Corinthia",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/corinthia/Corinthia-Regular.ttf",
+      "oid": "b28c5717d01f948961e43bb225aab39348e02248",
+      "license": "99a05f531c3beeac3e8d81fc340e42bfcf3bcce0",
+      "split": "train"
+    },
+    {
+      "key": "courgette",
+      "face": "Courgette",
+      "designers": [
+        "Karolina Lach"
+      ],
+      "file": "ofl/courgette/Courgette-Regular.ttf",
+      "oid": "433766b8c8c3d53cb9619c11df48521dfe509fdf",
+      "license": "00cac9eb58463ef5257de01353644185f8edcf41",
+      "split": "test"
+    },
+    {
+      "key": "coveredbyyourgrace",
+      "face": "Covered By Your Grace",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/coveredbyyourgrace/CoveredByYourGrace.ttf",
+      "oid": "3bbbee8eabb68ba5fadd93308d19508e8e14d893",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "damion",
+      "face": "Damion",
+      "designers": [
+        "Vernon Adams"
+      ],
+      "file": "ofl/damion/Damion-Regular.ttf",
+      "oid": "0b1d19579730975d08ecf1e40dcb7e7d3ce8fd23",
+      "license": "0c10367900dd5a0912e42423f701801cc2e434af",
+      "split": "dev"
+    },
+    {
+      "key": "dancingscript",
+      "face": "Dancing Script",
+      "designers": [
+        "Impallari Type"
+      ],
+      "file": "ofl/dancingscript/DancingScript[wght].ttf",
+      "oid": "9f521e7fb357ec9ea9820ebd36a9d7b1f72f2935",
+      "license": "07ff8df965f089a2b89071b3d46cfd15777634a6",
+      "split": "train"
+    },
+    {
+      "key": "dawningofanewday",
+      "face": "Dawning of a New Day",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/dawningofanewday/DawningofaNewDay.ttf",
+      "oid": "6d3caeff8f400e7508fec87f16b79b27e65d45ba",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "dekko",
+      "face": "Dekko",
+      "designers": [
+        "Sorkin Type"
+      ],
+      "file": "ofl/dekko/Dekko-Regular.ttf",
+      "oid": "a488a10366ee1c4e69115dff651bec5f566ae35c",
+      "license": "1daa738b21ca45c54651a8f95fda1e5e84164781",
+      "split": "train"
+    },
+    {
+      "key": "delicioushandrawn",
+      "face": "Delicious Handrawn",
+      "designers": [
+        "Agung Rohmat"
+      ],
+      "file": "ofl/delicioushandrawn/DeliciousHandrawn-Regular.ttf",
+      "oid": "2ece1edecfda09aef7be40c5ba647d52ceff34b1",
+      "license": "bc6b11bdb1e53d9394344731e76e4e080ea545c3",
+      "split": "train"
+    },
+    {
+      "key": "delius",
+      "face": "Delius",
+      "designers": [
+        "Natalia Raices"
+      ],
+      "file": "ofl/delius/Delius-Regular.ttf",
+      "oid": "1564fde4878cb417568a9c8781329ec386802974",
+      "license": "5905a5a28c0ca8d83857a0b0b363336003d7ac61",
+      "split": "train"
+    },
+    {
+      "key": "eduqldbeginner",
+      "face": "Edu QLD Beginner",
+      "designers": [
+        "Tina Anderson",
+        "Corey Anderson"
+      ],
+      "file": "ofl/eduqldbeginner/EduQLDBeginner[wght].ttf",
+      "oid": "6e1de44b2e73798a0dab9f7e1f6bebafd8afec81",
+      "license": "2b34b06642869e4b9b7b6ec1280dbbd061fe6802",
+      "split": "test"
+    },
+    {
+      "key": "edusabeginner",
+      "face": "Edu SA Beginner",
+      "designers": [
+        "Tina Anderson",
+        "Corey Anderson"
+      ],
+      "file": "ofl/edusabeginner/EduSABeginner[wght].ttf",
+      "oid": "415a0c661cba6d65c2dd2cf3fc9da3e3c3cf8174",
+      "license": "2b34b06642869e4b9b7b6ec1280dbbd061fe6802",
+      "split": "test"
+    },
+    {
+      "key": "edutasbeginner",
+      "face": "Edu TAS Beginner",
+      "designers": [
+        "Tina Anderson",
+        "Corey Anderson"
+      ],
+      "file": "ofl/edutasbeginner/EduTASBeginner[wght].ttf",
+      "oid": "e7f0b3ab06c33e86eb272cd37e405745f66343c9",
+      "license": "2b34b06642869e4b9b7b6ec1280dbbd061fe6802",
+      "split": "test"
+    },
+    {
+      "key": "engagement",
+      "face": "Engagement",
+      "designers": [
+        "Astigmatic"
+      ],
+      "file": "ofl/engagement/Engagement-Regular.ttf",
+      "oid": "7a9c66d48b5a0934258b0160303fb8d4f84199ac",
+      "license": "c27c484a5bf307acfd99792a6ad3994574bd1fe5",
+      "split": "train"
+    },
+    {
+      "key": "euphoriascript",
+      "face": "Euphoria Script",
+      "designers": [
+        "Sabrina Mariela Lopez"
+      ],
+      "file": "ofl/euphoriascript/EuphoriaScript-Regular.ttf",
+      "oid": "0c434cb0eb54d41fa9bfdb0f3061d6ccd1dcf6a4",
+      "license": "36ce13fbdc517c8764f4202f0478e09f7358dc45",
+      "split": "test"
+    },
+    {
+      "key": "fuzzybubbles",
+      "face": "Fuzzy Bubbles",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/fuzzybubbles/FuzzyBubbles-Regular.ttf",
+      "oid": "7f48e9382050d3f8d8bfe208f75b5af89a807b3e",
+      "license": "d1f44be99d6591fe7b6e6af6d5013277fa4bf0a7",
+      "split": "train"
+    },
+    {
+      "key": "giveyouglory",
+      "face": "Give You Glory",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/giveyouglory/GiveYouGlory.ttf",
+      "oid": "5232a9def90a8c7f7ea5135f932b11c2224be771",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "gloriahallelujah",
+      "face": "Gloria Hallelujah",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/gloriahallelujah/GloriaHallelujah.ttf",
+      "oid": "6382747e830a1299fc7c9b1888572bc8f6a25daa",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "gochihand",
+      "face": "Gochi Hand",
+      "designers": [
+        "HT Fonts"
+      ],
+      "file": "ofl/gochihand/GochiHand-Regular.ttf",
+      "oid": "fc18f60fe362cee411abe6f9c5f2befaecc6076f",
+      "license": "9d0c550716cb26256270fa2d1774a6e004882d4c",
+      "split": "dev"
+    },
+    {
+      "key": "grapenuts",
+      "face": "Grape Nuts",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/grapenuts/GrapeNuts-Regular.ttf",
+      "oid": "f40a904200c11a45a46a583820358f88bb416501",
+      "license": "d94212a1c87804c1b9c50c8bf6bd368aa3b921e1",
+      "split": "train"
+    },
+    {
+      "key": "greatvibes",
+      "face": "Great Vibes",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/greatvibes/GreatVibes-Regular.ttf",
+      "oid": "a1327ff3b862246f1f253639040edcc473e5f3a9",
+      "license": "70025926f5684ebed9d119424b178faa4e0a5cc6",
+      "split": "train"
+    },
+    {
+      "key": "grechenfuemen",
+      "face": "Grechen Fuemen",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/grechenfuemen/GrechenFuemen-Regular.ttf",
+      "oid": "bfec2353a5a1241f4981acb4c4b9ea6eab6bbb97",
+      "license": "b3ed67aba89509f1067f7cadaed2af684ae3f4a5",
+      "split": "train"
+    },
+    {
+      "key": "gveretlevin",
+      "face": "Gveret Levin",
+      "designers": [
+        "AlefAlefAlef"
+      ],
+      "file": "ofl/gveretlevin/GveretLevin-Regular.ttf",
+      "oid": "ea8ce5eaf75f7561d2ec14b26b23a2cead94fca5",
+      "license": "43905a571246b5a5fb138c30db2b7cd4272ad91d",
+      "split": "test"
+    },
+    {
+      "key": "handlee",
+      "face": "Handlee",
+      "designers": [
+        "Joe Prince"
+      ],
+      "file": "ofl/handlee/Handlee-Regular.ttf",
+      "oid": "02a94e14f721c60f0c4fd309eedfe4a4d8dbbf60",
+      "license": "85a004090263a1b45f67bab25cf998a4ac2f878d",
+      "split": "test"
+    },
+    {
+      "key": "indieflower",
+      "face": "Indie Flower",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/indieflower/IndieFlower-Regular.ttf",
+      "oid": "547ca58030e8a7de5aca859a11fc00f14511a7ea",
+      "license": "5d36552c7d43e76254d16067ec609281d13b0e45",
+      "split": "train"
+    },
+    {
+      "key": "itim",
+      "face": "Itim",
+      "designers": [
+        "Cadson Demak"
+      ],
+      "file": "ofl/itim/Itim-Regular.ttf",
+      "oid": "b568b536f1a8cb1711c352b930109a44fbb17bac",
+      "license": "f3938a65b5812b7385a6335a89b3b0048e772c85",
+      "split": "dev"
+    },
+    {
+      "key": "julee",
+      "face": "Julee",
+      "designers": [
+        "Julián Tunni"
+      ],
+      "file": "ofl/julee/Julee-Regular.ttf",
+      "oid": "74a733734e8ff3f4b0ae36d032eab27b15eb9c38",
+      "license": "00d7f641d610df2da127a66c5062601ad159fa7e",
+      "split": "dev"
+    },
+    {
+      "key": "justmeagaindownhere",
+      "face": "Just Me Again Down Here",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/justmeagaindownhere/JustMeAgainDownHere.ttf",
+      "oid": "10a4a549f6ff0546a6767fda387041466bf91fd8",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "kalam",
+      "face": "Kalam",
+      "designers": [
+        "Indian Type Foundry"
+      ],
+      "file": "ofl/kalam/Kalam-Regular.ttf",
+      "oid": "0c956a29348e69bff24a1ae8952fd0b42569311c",
+      "license": "6dd809659a8ccace7ccee108d024d33cd4f936da",
+      "split": "dev"
+    },
+    {
+      "key": "kavivanar",
+      "face": "Kavivanar",
+      "designers": [
+        "Tharique Azeez"
+      ],
+      "file": "ofl/kavivanar/Kavivanar-Regular.ttf",
+      "oid": "a0002ff1bb10eccc0a47bcbde2072d1ec1d6bad0",
+      "license": "257b5e93d00512e1743d07d955b66078ccdd8199",
+      "split": "dev"
+    },
+    {
+      "key": "kristi",
+      "face": "Kristi",
+      "designers": [
+        "Birgit Pulk"
+      ],
+      "file": "ofl/kristi/Kristi-Regular.ttf",
+      "oid": "5e0a598dd2fd54f52a6e2b7300afc5fa44bf72d9",
+      "license": "4dad6ce0ad87387f809b17f8cd73c02bbc56d225",
+      "split": "test"
+    },
+    {
+      "key": "labelleaurore",
+      "face": "La Belle Aurore",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/labelleaurore/LaBelleAurore.ttf",
+      "oid": "df0b59ef27b8bb8e315cbf558a395469109038d6",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "leaguescript",
+      "face": "League Script",
+      "designers": [
+        "Haley Fiege"
+      ],
+      "file": "ofl/leaguescript/LeagueScript-Regular.ttf",
+      "oid": "f611d1e29a439e4d51addfc73a640039d87da7e5",
+      "license": "3faab174e47fe5a3b1e1534b895dc23200135074",
+      "split": "train"
+    },
+    {
+      "key": "licorice",
+      "face": "Licorice",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/licorice/Licorice-Regular.ttf",
+      "oid": "9d7dac06c3afb3059ab472c399cfe4eaa52bec97",
+      "license": "c576be6cd3998bb50a040f1c9d8ceec07a3ca81f",
+      "split": "train"
+    },
+    {
+      "key": "lovedbytheking",
+      "face": "Loved by the King",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/lovedbytheking/LovedbytheKing.ttf",
+      "oid": "9aac3deba988e80647232cfe6fd82b634ba1b1bd",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "mali",
+      "face": "Mali",
+      "designers": [
+        "Cadson Demak"
+      ],
+      "file": "ofl/mali/Mali-Regular.ttf",
+      "oid": "243a12a772b40009436eca7ba923a8c93eb65f6d",
+      "license": "46a9a7c5a163cc2bd05ae26c8f7cd7e65ed492ac",
+      "split": "dev"
+    },
+    {
+      "key": "mansalva",
+      "face": "Mansalva",
+      "designers": [
+        "Carolina Short"
+      ],
+      "file": "ofl/mansalva/Mansalva-Regular.ttf",
+      "oid": "ebc942600613bbee91ec2134b2fbadaac4d93cc1",
+      "license": "db3eb9201fbd1b345526fa5e97ade64350d0cb32",
+      "split": "train"
+    },
+    {
+      "key": "marckscript",
+      "face": "Marck Script",
+      "designers": [
+        "Denis Masharov"
+      ],
+      "file": "ofl/marckscript/MarckScript-Regular.ttf",
+      "oid": "024294bb007f565dab86593181b4a86aeba56338",
+      "license": "a06635f4e388ec16b1a4d2c9f81a8d44c271ec07",
+      "split": "train"
+    },
+    {
+      "key": "merienda",
+      "face": "Merienda",
+      "designers": [
+        "Eduardo Tunni"
+      ],
+      "file": "ofl/merienda/Merienda[wght].ttf",
+      "oid": "230b62584aeaf88d905d84ff3e34f8211f4c4c19",
+      "license": "5a861ca450a6b0fcd86f5aa9ebf8012759c81795",
+      "split": "test"
+    },
+    {
+      "key": "mynerve",
+      "face": "Mynerve",
+      "designers": [
+        "Carolina Short"
+      ],
+      "file": "ofl/mynerve/Mynerve-Regular.ttf",
+      "oid": "6ac99f4e8d2fe3bf7ddfaa863daf71a6a2cfee41",
+      "license": "d4bcf27b4d6718c12ca43ffe1e0287f4a1031a60",
+      "split": "train"
+    },
+    {
+      "key": "neucha",
+      "face": "Neucha",
+      "designers": [
+        "Jovanny Lemonad"
+      ],
+      "file": "ofl/neucha/Neucha.ttf",
+      "oid": "d495d8361c36203e6d3b31dad61d2d199ad44d05",
+      "license": "7ffb27e3b6e7decdb60bb8ab5f96fe1a33aaa9f0",
+      "split": "train"
+    },
+    {
+      "key": "nothingyoucoulddo",
+      "face": "Nothing You Could Do",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/nothingyoucoulddo/NothingYouCouldDo.ttf",
+      "oid": "5ff49fb944e0df19d6a68dea53d2c43c69141e77",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "ooohbaby",
+      "face": "Oooh Baby",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/ooohbaby/OoohBaby-Regular.ttf",
+      "oid": "1001e40a91edd9af10dfffb5c3b843661bfdc386",
+      "license": "1414b5cd1142d65c5a2d88543414dfcc50ecad22",
+      "split": "train"
+    },
+    {
+      "key": "overtherainbow",
+      "face": "Over the Rainbow",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/overtherainbow/OvertheRainbow.ttf",
+      "oid": "b25e282200d3bad3a158ea1896c6b0e5216dcab2",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "pacifico",
+      "face": "Pacifico",
+      "designers": [
+        "Vernon Adams",
+        "Jacques Le Bailly",
+        "Botjo Nikoltchev",
+        "Ani Petrova"
+      ],
+      "file": "ofl/pacifico/Pacifico-Regular.ttf",
+      "oid": "27765d02ac13f241b1e207dbda7b2dd1b68280da",
+      "license": "33864cc8de4dd3ea8f3daab1154be28577918bae",
+      "split": "dev"
+    },
+    {
+      "key": "pangolin",
+      "face": "Pangolin",
+      "designers": [
+        "Kevin Burke"
+      ],
+      "file": "ofl/pangolin/Pangolin-Regular.ttf",
+      "oid": "13945d31bcf72a03af53879e20550fbadf9e6aef",
+      "license": "0aacf657a66c1812b15cfc01db062da8f8830476",
+      "split": "test"
+    },
+    {
+      "key": "parisienne",
+      "face": "Parisienne",
+      "designers": [
+        "Astigmatic"
+      ],
+      "file": "ofl/parisienne/Parisienne-Regular.ttf",
+      "oid": "ef2db74405c54336aab8add251e8ad9948b6c2d3",
+      "license": "6f4c72d06b5ff3cb1ad98b0f4b5147e90d638c5f",
+      "split": "train"
+    },
+    {
+      "key": "patrickhand",
+      "face": "Patrick Hand",
+      "designers": [
+        "Patrick Wagesreiter"
+      ],
+      "file": "ofl/patrickhand/PatrickHand-Regular.ttf",
+      "oid": "fb45ccdbd344ab7f9f4ae98792521405e48cda3e",
+      "license": "4d5f9447f48357b6a4ac294604954b274059d119",
+      "split": "dev"
+    },
+    {
+      "key": "playwriteusmodern",
+      "face": "Playwrite US Modern",
+      "designers": [
+        "TypeTogether",
+        "Veronika Burian",
+        "José Scaglione"
+      ],
+      "file": "ofl/playwriteusmodern/PlaywriteUSModern[wght].ttf",
+      "oid": "799e05e0f248dbdc171acb3470a86331f53d6df1",
+      "license": "1efea058d1f0a4b42bfb660f2077256bc43d6079",
+      "split": "test"
+    },
+    {
+      "key": "reeniebeanie",
+      "face": "Reenie Beanie",
+      "designers": [
+        "James Grieshaber"
+      ],
+      "file": "ofl/reeniebeanie/ReenieBeanie.ttf",
+      "oid": "e910d08d2c3f0c19788f96f3ef5b87ee003d373e",
+      "license": "aab4be8ec15e9cf02c730cc0427c537974e87715",
+      "split": "train"
+    },
+    {
+      "key": "sacramento",
+      "face": "Sacramento",
+      "designers": [
+        "Astigmatic"
+      ],
+      "file": "ofl/sacramento/Sacramento-Regular.ttf",
+      "oid": "cfd2eabc8699f40b4af3fcd82425c2e434377cd4",
+      "license": "ab66add4d8995ca32408b2098794791852644676",
+      "split": "train"
+    },
+    {
+      "key": "shadowsintolight",
+      "face": "Shadows Into Light",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/shadowsintolight/ShadowsIntoLight.ttf",
+      "oid": "903e32be5e3dbc418dea268b28bc3432bde14a10",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "shortstack",
+      "face": "Short Stack",
+      "designers": [
+        "James Grieshaber"
+      ],
+      "file": "ofl/shortstack/ShortStack-Regular.ttf",
+      "oid": "68ea9a22ca94108783cfe0534af270f1d544f78d",
+      "license": "ff5969466d1a1f53519fc230ee01d1ce0c815f37",
+      "split": "train"
+    },
+    {
+      "key": "solitreo",
+      "face": "Solitreo",
+      "designers": [
+        "Nathan Gross",
+        "Bryan Kirschen"
+      ],
+      "file": "ofl/solitreo/Solitreo-Regular.ttf",
+      "oid": "7e86409e4ad57755b3c87e8165ddfed1e78c5e78",
+      "license": "f1e45d7633d318271a04a5e0bfb0937d6979231f",
+      "split": "train"
+    },
+    {
+      "key": "squarepeg",
+      "face": "Square Peg",
+      "designers": [
+        "Robert Leuschke"
+      ],
+      "file": "ofl/squarepeg/SquarePeg-Regular.ttf",
+      "oid": "143962da860848c636ccd0f3736d11771279ced4",
+      "license": "c7527babf8686d21b1392bc788a69e02eeb5b0e9",
+      "split": "train"
+    },
+    {
+      "key": "sriracha",
+      "face": "Sriracha",
+      "designers": [
+        "Cadson Demak"
+      ],
+      "file": "ofl/sriracha/Sriracha-Regular.ttf",
+      "oid": "ada2b01c981b0de76b7d621ce93f0df32de708d9",
+      "license": "f3938a65b5812b7385a6335a89b3b0048e772c85",
+      "split": "dev"
+    },
+    {
+      "key": "sueellenfrancisco",
+      "face": "Sue Ellen Francisco",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/sueellenfrancisco/SueEllenFrancisco-Regular.ttf",
+      "oid": "a4217a825ae82db452a491b1c3a17632523b1d08",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "swankyandmoomoo",
+      "face": "Swanky and Moo Moo",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/swankyandmoomoo/SwankyandMooMoo.ttf",
+      "oid": "28c78fce587b68e71c9b8e77b2fb041ac3616176",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "thegirlnextdoor",
+      "face": "The Girl Next Door",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/thegirlnextdoor/TheGirlNextDoor.ttf",
+      "oid": "9e34eade7914a9b30e6ce9b23a0cbce2d02c9c57",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "vibur",
+      "face": "Vibur",
+      "designers": [
+        "Johan Kallas"
+      ],
+      "file": "ofl/vibur/Vibur-Regular.ttf",
+      "oid": "e59db0a3cea36d91b1377aab18f848efc3e49a80",
+      "license": "30bd64a3e926c3ea9040fb729d220e2bc0633847",
+      "split": "test"
+    },
+    {
+      "key": "waitingforthesunrise",
+      "face": "Waiting for the Sunrise",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/waitingforthesunrise/WaitingfortheSunrise.ttf",
+      "oid": "ef89efdaae560c70678ede2da5ba61bf8826dcdb",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    },
+    {
+      "key": "zeyada",
+      "face": "Zeyada",
+      "designers": [
+        "Kimberly Geswein"
+      ],
+      "file": "ofl/zeyada/Zeyada.ttf",
+      "oid": "47620f900bbda00eb087ca56478d400e665af6c1",
+      "license": "06117d9dfe08e8ac9818115cc1898c05a197c27f",
+      "split": "train"
+    }
+  ]
+}

@@ -21,7 +21,7 @@ def sheet(samples):
 
 
 class Encoder:
-    def __init__(self):
+    def __init__(self, prompt="观察这组汉字的笔画风格。", *, weights=WEIGHTS, vision_depth=24):
         import mlx.core as mx
         import mlx.nn as nn
         from mlx_vlm.utils import load_model
@@ -29,13 +29,13 @@ class Encoder:
         from tokenizers import Tokenizer
 
         mx.set_cache_limit(400 * 2**20)
-        self.model = load_model(WEIGHTS)
+        self.model = load_model(weights)
         self.model.eval()
         self.model.freeze()
         self.mx = mx
         self.processor = Qwen3VLImageProcessor(min_pixels=65536, max_pixels=65536)
-        tok = Tokenizer.from_file(str(WEIGHTS / "tokenizer.json"))
-        pre = tok.encode("<|im_start|>user" + chr(10) + "观察这组汉字的笔画风格。<|vision_start|>").ids
+        tok = Tokenizer.from_file(str(weights / "tokenizer.json"))
+        pre = tok.encode("<|im_start|>user" + chr(10) + prompt + "<|vision_start|>").ids
         post = tok.encode("<|vision_end|><|im_end|>" + chr(10)).ids
         assert pre[-1] == 151652 and post[0] == 151653
         self.ids = mx.array([pre + [151655] * 64 + post])
@@ -44,7 +44,7 @@ class Encoder:
             [len(pre) + 8 * y + x for y in range(1, 8, 2) for x in range(1, 8, 2)] + [len(pre) + 64]
         )
         self.layer = self.model.layers[-1]
-        assert len(self.model.layers) == 36 and len(self.model.vision_tower.blocks) == 24
+        assert len(self.model.layers) == 36 and len(self.model.vision_tower.blocks) == vision_depth
         self.lm = self.model.language_model.model
         self.output = self.layer.self_attn.o_proj
         captured = {}
@@ -63,7 +63,7 @@ class Encoder:
         self.layer.input_layernorm = Tap("residual", self.layer.input_layernorm)
         self.layer.self_attn.o_proj = Tap("attention", self.output)
 
-    def export_tail(self):
+    def export_tail(self, *, destination=None, revision=None):
         """Dequantize just block 35's frozen tail for PyTorch/MPS autograd."""
         mx = self.mx
         mlp = self.layer.mlp
@@ -88,8 +88,14 @@ class Encoder:
             post_norm=np.asarray(self.layer.post_attention_layernorm.weight.astype(mx.float32)),
             norm=np.asarray(self.lm.norm.weight.astype(mx.float32)),
         )
-        np.savez(WORK / "frozen-tail.npz", **fields)
         print("Block 35:", {k: v.shape for k, v in fields.items()}, flush=True)
+        if destination is None:
+            if fields["o_proj"].shape[0] != 2560:
+                raise ValueError("An alternate model requires its own tail path")
+            destination = WORK / "frozen-tail.npz"
+        if revision is not None:
+            fields["revision"] = revision
+        np.savez(destination, **fields)
 
     def __call__(self, support):
         mx = self.mx

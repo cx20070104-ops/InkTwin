@@ -18,6 +18,7 @@ export function captureFormula(
   figure: number | undefined,
   onRead: (v: string) => void,
   onBusy: (busy: boolean) => void,
+  onCrop?: (source: HTMLCanvasElement, rect: Box) => void,
 ) {
   const node = elm<HTMLDetailsElement>('#m-scan'),
     file = elm<HTMLInputElement>('#m-file'),
@@ -29,6 +30,13 @@ export function captureFormula(
     run = elm<HTMLButtonElement>('#m-run'),
     log = elm('#m-log')
   const items = new Map<string, File | HTMLCanvasElement>()
+  if (onCrop) {
+    elm('summary', node).textContent = '从照片或 PDF 框选连笔'
+    elm('p', node).textContent =
+      '选择自己写的样本，拖动框住一个完整片段，避开相邻文字。只提取墨迹，不推测笔顺。'
+    crop.setAttribute('aria-label', '框选完整连笔')
+    run.textContent = '提取连笔'
+  }
   let source: HTMLCanvasElement | undefined,
     rect: Box = { x: 0, y: 0, w: 0, h: 0 },
     version = 0,
@@ -149,6 +157,16 @@ export function captureFormula(
   }
   run.onclick = async () => {
     if (!source || working) return
+    if (onCrop) {
+      try {
+        onCrop(source, rect)
+        node.open = false
+        log.textContent = ''
+      } catch (e) {
+        log.textContent = errorText(e)
+      }
+      return
+    }
     const token = version
     working = true
     onBusy(true)

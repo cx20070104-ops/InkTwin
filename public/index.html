@@ -88,9 +88,7 @@
               <button class="link small" id="formula" title="插入、编辑或识别公式">
                 <i data-lucide="sigma"></i>公式
               </button>
-              <button class="link small" id="insert">
-                <i data-lucide="image-plus"></i>插入图片
-              </button>
+              <button class="link small" id="insert"><i data-lucide="image-plus"></i>插入图片</button>
               <input
                 type="file"
                 id="image-file"
@@ -181,6 +179,7 @@
               <div id="coverage" hidden></div>
               <div id="profile-links" hidden>
                 <button id="compare" class="link small" hidden>对照字迹</button>
+                <button id="proof" class="link small" hidden>核对字形</button>
                 <button id="manage" class="link small" hidden>管理字迹</button>
               </div>
               <fieldset>
@@ -218,14 +217,13 @@
                   <label for="spacing">字距</label><output for="spacing"></output
                   ><input id="spacing" type="range" min="-2" max="9" step="1" />
                 </div>
+                <button id="hand-spacing" class="link small" hidden>采用我的字距</button>
                 <div class="range">
                   <label for="margin">页边距</label><output for="margin"></output
                   ><input id="margin" type="range" min="46" max="140" step="2" />
                 </div>
                 <label class="check"><input type="checkbox" id="align" />正文居中</label>
-                <button id="shuffle" class="outline">
-                  <i data-lucide="shuffle"></i>换一版笔迹变化
-                </button>
+                <button id="shuffle" class="outline"><i data-lucide="shuffle"></i>换一版笔迹变化</button>
               </details>
             </div>
           </aside>

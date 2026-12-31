@@ -9,7 +9,12 @@ export type Line = Box & {
   active: boolean
 }
 export type Scan = { ink: HTMLCanvasElement; lines: Line[]; mask: Uint8Array }
-export type Glyph = { char: string; bitmap: HTMLCanvasElement }
+export type Glyph = {
+  char: string
+  bitmap: HTMLCanvasElement
+  trace?: import('./joins.ts').Strokes
+  position?: import('./hand-spacing.ts').Position
+}
 export function bounds(mask: Uint8Array, w: number, box: Box): Box | null {
   let minX = w,
     minY = mask.length,
@@ -53,10 +58,7 @@ export function isolate(src: HTMLCanvasElement, threshold = 24, destripe = true)
         l = Math.max(0, x - radius),
         r = Math.min(w, x + radius + 1)
       const local =
-        (sat[b * (w + 1) + r] +
-          sat[t * (w + 1) + l] -
-          sat[t * (w + 1) + r] -
-          sat[b * (w + 1) + l]) /
+        (sat[b * (w + 1) + r] + sat[t * (w + 1) + l] - sat[t * (w + 1) + r] - sat[b * (w + 1) + l]) /
         ((r - l) * (b - t))
       const contrast = Math.max(local - lum[i], (local > 120 ? 160 : 100) - lum[i])
       mask[i] = limit(Math.round((contrast - threshold) * 5.6), 0, 255)
@@ -206,6 +208,7 @@ export function extract(data: Scan, line: Line): Glyph[] {
   const letters = chars(line.text)
   const edges = line.cuts?.length === letters.length + 1 ? line.cuts : splitPositions(data, line)
   const result: Glyph[] = []
+  const row = {}
   for (let i = 0; i < edges.length - 1; i++) {
     const box = bounds(mask, w, {
       x: line.x + edges[i],
@@ -215,16 +218,16 @@ export function extract(data: Scan, line: Line): Glyph[] {
     })
     if (
       !box ||
-      !(
-        /[\p{Script=Han}]/u.test(letters[i]) ||
-        symbolSet.includes(letters[i]) ||
-        letters[i] === '-'
-      )
+      !(/[\p{Script=Han}]/u.test(letters[i]) || symbolSet.includes(letters[i]) || letters[i] === '-')
     )
       continue
     if (box.w < 2 || box.h < 2) continue
     const bitmap = crop(ink, box, Math.min(1, 120 / Math.max(box.w, box.h)))
-    result.push({ char: letters[i] === '-' ? '−' : letters[i], bitmap })
+    result.push({
+      char: letters[i] === '-' ? '−' : letters[i],
+      bitmap,
+      position: { row, index: i, center: box.x + box.w / 2, side: Math.max(box.w, box.h) },
+    })
   }
   return result
 }
@@ -242,10 +245,8 @@ export function sketch(src: HTMLCanvasElement, color: string, weight = 0) {
       const i = (y * w + x) * 4
       const a = x / amplitude,
         b = y / amplitude
-      const sx =
-        x + (Math.sin(b * 0.064 + a * 0.027) + Math.cos(b * 0.16 - a * 0.11) * 0.34) * amplitude
-      const sy =
-        y + (Math.cos(a * 0.055 + b * 0.033) + Math.sin(a * 0.18 - b * 0.13) * 0.4) * amplitude
+      const sx = x + (Math.sin(b * 0.064 + a * 0.027) + Math.cos(b * 0.16 - a * 0.11) * 0.34) * amplitude
+      const sy = y + (Math.cos(a * 0.055 + b * 0.033) + Math.sin(a * 0.18 - b * 0.13) * 0.4) * amplitude
       const lx = Math.floor(sx),
         ly = Math.floor(sy),
         dx = sx - lx,

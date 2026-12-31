@@ -17,6 +17,7 @@ import { paperLines, type Page } from './layout.ts'
 import { adapt } from './style.ts'
 import { sketch } from './vision.ts'
 import { drawMath } from './math/draw.ts'
+import { joinIndex, textMatch, paintJoin } from './joins.ts'
 
 const sketches = new WeakMap<HTMLCanvasElement, { key: string; bitmap: HTMLCanvasElement }>()
 function paper(g: CanvasRenderingContext2D, s: Settings) {
@@ -56,6 +57,7 @@ export function paint(page: Page, s: Settings, scale = 1.5) {
   paper(g, s)
   const base = s.style?.base ?? s.base
   const natural = s.natural / 100
+  const joined = joinIndex(s.style)
   const rand = random(s.seed * 1327 + (page.find((r) => r.type !== 'image')?.index || 0))
   for (const r of page) {
     if (r.type === 'image') {
@@ -103,7 +105,9 @@ export function paint(page: Page, s: Settings, scale = 1.5) {
     g.textBaseline = 'middle'
     g.font = size + 'px ' + fontFamily(base)
     const slope = (rand() - 0.5) * size * 0.12 * natural
-    for (const [i, ch] of Array.from(text).entries()) {
+    const row = Array.from(text)
+    let next = 0
+    for (const [i, ch] of row.entries()) {
       const step = r.advances[i]
       const formula = r.formulas?.get(i)
       if (formula) {
@@ -123,6 +127,32 @@ export function paint(page: Page, s: Settings, scale = 1.5) {
       const dx = natural * (rand() - 0.5) * size * 0.13
       const dy = natural * (rand() - 0.5) * size * 0.2 + (slope * (x - r.x)) / W
       const ratio = 1 + natural * (rand() - 0.5) * 0.19
+      if (joined && han(ch)) {
+        const hit = i >= next ? textMatch(joined, row, i, s.seed * 1327 + r.index + i) : undefined
+        if (hit) {
+          next = i + hit.length
+          const width = r.advances.slice(i, next).reduce((a, b) => a + b, 0)
+          paintJoin(
+            g,
+            hit.sample,
+            {
+              x: x + size * 0.026,
+              y: y - 0.45 * size + dy * 0.45,
+              w: width - size * 0.052,
+              h: size * 0.9,
+            },
+            color,
+          )
+        }
+        if (i < next) {
+          // Keep every later character's seeded jitter stable when one unit changes.
+          rand()
+          rand()
+          rand()
+          x += step
+          continue
+        }
+      }
       g.save()
       g.translate(x + step / 2 + dx, y + dy)
       g.rotate(natural * (rand() - 0.5) * 0.22)
@@ -186,9 +216,7 @@ export async function saveDocument(
   for (const [i, page] of pages.entries()) {
     progress('正在生成 PDF ' + (i + 1) + ' / ' + pages.length)
     const bitmap = paint(page, settings, 2)
-    const image = await pdf.embedJpg(
-      await (await canvasBlob(bitmap, 'image/jpeg', 0.951)).arrayBuffer(),
-    )
+    const image = await pdf.embedJpg(await (await canvasBlob(bitmap, 'image/jpeg', 0.951)).arrayBuffer())
     bitmap.width = 1
     const p = pdf.addPage([595.28, 841.89])
     p.drawImage(image, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() })

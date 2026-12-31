@@ -16,6 +16,9 @@ import {
   type Base,
 } from './core.ts'
 import { dialog, button, actions, close, content, feedback, icons, toast } from './ui.ts'
+import { penBoard } from './pen.ts'
+import { collectJoins, joinDescription, joinThumbnail } from './joinpad.ts'
+import type { JoinSample } from './joins.ts'
 import { sampleImage } from './import.ts'
 import { extractPractice, practice as extendedPrompt } from './practice.ts'
 import { recognize, stopInference } from './inference.ts'
@@ -23,6 +26,7 @@ import { evenRows, scan, extract, splitPositions, bounds, type Glyph, type Scan 
 import { loadProfileModels, hasLocalQwen, tuneSplit } from './refine.ts'
 import { adapt, glyph, square, distinctHan, type Refinement } from './style.ts'
 import { buildProfile } from './math/profile.ts'
+import { inferSpacing } from './hand-spacing.ts'
 import { symbolSet } from './math/symbols.ts'
 import { mathSplit, specimen } from './math/fit.ts'
 import { startingPen } from './math/draw.ts'
@@ -115,6 +119,7 @@ export function manageStyles(
       ' · ' +
       Object.keys(style.variants).length +
       ' 字 · ' +
+      (style.joins?.length ? style.joins.length + ' 段连笔 · ' : '') +
       (stored.has(style) ? '已保存' : '仅本次')
     row.append(span)
     content.append(row)
@@ -355,8 +360,7 @@ function showSymbolAudit(style: InkStyle, use: Use) {
   const math = style.math
   if (!math) return
   const { tuning, audit } = math
-  const avg = (key: 'before' | 'after') =>
-    audit.reduce((v, item) => v + item[key], 0) / audit.length
+  const avg = (key: 'before' | 'after') => audit.reduce((v, item) => v + item[key], 0) / audit.length
   const before = avg('before'),
     after = avg('after')
   const adopted = tuning.selected ? '采用第 ' + tuning.selected + ' 轮' : '全部回退'
@@ -372,6 +376,20 @@ function showSymbolAudit(style: InkStyle, use: Use) {
     ' 变为 ' +
     after.toFixed(4) +
     '，越小越好。'
+  const check = math.modelCheck
+  if (check)
+    label.textContent +=
+      ' 另用 ' +
+      check.train +
+      ' 个数字或字母预测笔形，在 ' +
+      check.valid +
+      ' 个验证符号上，误差从 ' +
+      check.before.toFixed(4) +
+      ' 变为 ' +
+      check.after.toFixed(4) +
+      (check.accepted ? '，逐字预测通过验证。' : '，保留原校准结果。')
+  if (math.predictionUnavailable) label.textContent += ' 逐字预测模型未能加载，已保留基础校准。'
+  if (math.predictionPaused && !math.disabled) label.textContent += ' 已暂停逐字预测，仍使用基础校准。'
   if (math.disabled) label.textContent += ' 当前使用校准前的笔形。'
   if (after > before) {
     panel.classList.add('caution')
@@ -413,24 +431,31 @@ function showSymbolAudit(style: InkStyle, use: Use) {
     }
   }
   panel.append(detail)
-  if (tuning.selected)
+  const updateMath = async (next: NonNullable<InkStyle['math']>) => {
+    panel.inert = true
+    try {
+      if (stored.has(style)) await persist({ ...style, math: next })
+      style.math = next
+      if (panel.isConnected) {
+        close()
+        use(style)
+      }
+    } catch {
+      panel.inert = false
+      feedback('保存变更失败，请重试。')
+    }
+  }
+  if (math.learned && !math.disabled)
+    button(
+      math.predictionPaused ? '恢复逐字预测' : '暂停逐字预测',
+      () => updateMath({ ...math, predictionPaused: !math.predictionPaused }),
+      'link small',
+      panel,
+    )
+  if (tuning.selected || math.learned)
     button(
       math.disabled ? '应用公式校准结果' : '恢复公式校准前',
-      async () => {
-        const next = { ...math, disabled: !math.disabled }
-        panel.inert = true
-        try {
-          if (stored.has(style)) await persist({ ...style, math: next })
-          style.math = next
-          if (panel.isConnected) {
-            close()
-            use(style)
-          }
-        } catch {
-          panel.inert = false
-          feedback('保存变更失败，请重试。')
-        }
-      },
+      () => updateMath({ ...math, disabled: !math.disabled }),
       'link small',
       panel,
     )
@@ -464,6 +489,63 @@ export function compareStyle(style: InkStyle, text: string, ink: string, use: Us
       : '')
   auditDetails(style, use)
   showSymbolAudit(style, use)
+  const connection = document.createElement('section')
+  connection.className = 'join-info'
+  elm('#compare-info').after(connection)
+  const label = document.createElement('p')
+  label.className = 'hint'
+  const motion = Object.values(style.traces ?? {})
+    .flat()
+    .filter(Boolean).length
+  label.textContent =
+    (motion ? motion + ' 个字形有分笔轨迹。' : '') +
+    (style.joins?.length
+      ? '已采集 ' + style.joins.length + ' 段连笔。匹配的片段会整段复用，其他文字逐字生成。'
+      : '补写常用词或公式里的 dx、sin 等片段，保留自然连笔。')
+  connection.append(label)
+  if (style.handSpacing) {
+    const sample = style.handSpacing
+    const note = document.createElement('p')
+    note.className = 'hint'
+    note.textContent =
+      '根据原稿中 ' +
+      sample.lines +
+      ' 行、' +
+      sample.pairs +
+      ' 对相邻汉字估计了字距。可在「更多排版设置」里试用并撤销。'
+    connection.append(note)
+  }
+  if (style.joins?.length) {
+    const tiles = document.createElement('div')
+    tiles.className = 'join-list'
+    for (const s of style.joins) {
+      const tile = document.createElement('div')
+      tile.append(joinThumbnail(s), document.createTextNode(s.text + ' · ' + joinDescription(s)))
+      tiles.append(tile)
+    }
+    connection.append(tiles)
+    button(
+      style.joinsDisabled ? '启用连笔' : '暂停连笔',
+      async () => {
+        const paused = !style.joinsDisabled
+        connection.inert = true
+        try {
+          if (stored.has(style)) await persist({ ...style, joinsDisabled: paused })
+          style.joinsDisabled = paused
+          if (connection.isConnected) {
+            close()
+            use(style)
+          }
+        } catch {
+          feedback('保存变更失败，请重试。')
+          connection.inert = false
+        }
+      },
+      'link small',
+      connection,
+    )
+  }
+  button('补写连笔', () => learn(use, text, style, false, style.base, true), 'link small', connection)
   const field = elm<HTMLInputElement>('#compare-input')
   const list = elm('.compare-list')
   const letters = (s: string) => chars(s).filter((c) => han(c) || symbolSet.includes(c))
@@ -487,7 +569,15 @@ export function compareStyle(style: InkStyle, text: string, ink: string, use: Us
       const direct = !!style.variants[ch]
       if (direct || han(ch)) g.drawImage(adapt(ch, style, ink, 0), 0, 0)
       else if (mathSymbol && style.math && !style.math.disabled) {
-        g.drawImage(specimen(ch, style.math.params, 112), 0, 0)
+        g.drawImage(
+          specimen(
+            ch,
+            (!style.math.predictionPaused && style.math.learned?.[ch]) || style.math.params,
+            112,
+          ),
+          0,
+          0,
+        )
       } else {
         g.drawImage(source, 0, 0)
         g.globalCompositeOperation = 'source-in'
@@ -498,9 +588,11 @@ export function compareStyle(style: InkStyle, text: string, ink: string, use: Us
         ? '原笔迹'
         : han(ch)
           ? '推断'
-          : style.math?.tuning.selected && !style.math.disabled
-            ? '校准'
-            : '基础'
+          : style.math?.learned?.[ch] && !style.math.disabled && !style.math.predictionPaused
+            ? '逐字预测'
+            : style.math?.tuning.selected && !style.math.disabled
+              ? '校准'
+              : '基础'
       if (direct) origin.className = 'original'
       tile.append(document.createTextNode(ch), source, g.canvas, origin)
       list.append(tile)
@@ -521,10 +613,12 @@ export function learn(
   previous?: InkStyle,
   symbolsFirst = false,
   base: Base = previous?.base ?? 'j2',
+  joinedFirst = false,
 ) {
+  const joins: JoinSample[] = [...(previous?.joins ?? [])]
   let chosen: Glyph[] = previous
     ? Object.entries(previous.variants).flatMap(([char, bitmaps]) =>
-        bitmaps.map((bitmap) => ({ char, bitmap })),
+        bitmaps.map((bitmap, i) => ({ char, bitmap, trace: previous.traces?.[char]?.[i] ?? undefined })),
       )
     : []
   const common = new Map<string, number>()
@@ -545,20 +639,24 @@ export function learn(
         .concat(allTargets.filter((c) => !!previous.variants[c]))
         .slice(0, 48)
     : allTargets.slice(0, 48)
-  const needed = [
-    ...new Set(formulaLetters(analyzeMath(text)).filter((c) => symbolSet.includes(c))),
-  ]
+  const needed = [...new Set(formulaLetters(analyzeMath(text)).filter((c) => symbolSet.includes(c)))]
   const formulaTargets = [...new Set([...needed, ...symbolSet])]
   let example = previous ? previous.name.slice(0, 19) + ' · 补写' : '我的字迹'
   let backToLines: (() => void) | undefined
   const tabs =
-    '<div class="learn-tabs"><button id="upload-tab"><i data-lucide="upload"></i>上传样本</button><button id="pad-tab"><i data-lucide="pen-line"></i>直接手写</button><button id="symbol-tab">公式符号</button></div>'
+    '<div class="learn-tabs"><button id="upload-tab"><i data-lucide="upload"></i>上传样本</button><button id="pad-tab"><i data-lucide="pen-line"></i>直接手写</button><button id="symbol-tab">公式符号</button><button id="join-tab">连笔</button></div>'
   function tab(active: string) {
     elm('#upload-tab').onclick = start
     elm('#pad-tab').onclick = () => pad()
     elm('#symbol-tab').onclick = () => pad(true)
+    elm('#join-tab').onclick = () => joinPad()
     elm('#' + active + '-tab').classList.add('active')
-    if (chosen.length) button('查看已采集的 ' + chosen.length + ' 个字', review)
+    if ((chosen.length || joins.length) && active !== 'join')
+      button(joins.length ? '查看已采集的字迹' : '查看已采集的 ' + chosen.length + ' 个字', review)
+  }
+  function joinPad() {
+    backToLines = joinPad
+    collectJoins(tabs, tab, joins, text, review)
   }
   function start() {
     backToLines = undefined
@@ -904,10 +1002,9 @@ export function learn(
     if (i < 0) i = 0
     const pad = elm<HTMLCanvasElement>('.pad canvas'),
       g = pad.getContext('2d', { willReadFrequently: true })!
-    let active = false
+    const board = penBoard(pad, 9)
     function reset() {
-      active = false
-      g.clearRect(0, 0, 440, 440)
+      board.reset()
       elm('#prompt').textContent = targets[i]
       if (symbols) elm<HTMLSelectElement>('#symbol-select').selectedIndex = i
       elm('#step').textContent = i + 1 + ' / ' + targets.length
@@ -931,35 +1028,6 @@ export function learn(
       i = (i + 1) % targets.length
       reset()
     }
-    function xy(e: PointerEvent) {
-      const r = pad.getBoundingClientRect()
-      return [
-        ((e.clientX - r.left) / r.width) * 440,
-        ((e.clientY - r.top) / r.height) * 440,
-      ] as const
-    }
-    pad.onpointerdown = (e) => {
-      if (active) return
-      active = true
-      pad.setPointerCapture(e.pointerId)
-      g.strokeStyle = '#15243b'
-      g.lineWidth = 9
-      g.lineCap = g.lineJoin = 'round'
-      g.beginPath()
-      const [x, y] = xy(e)
-      g.moveTo(x, y)
-      g.lineTo(x + 0.1, y)
-      g.stroke()
-    }
-    pad.onpointermove = (e) => {
-      if (active && pad.hasPointerCapture(e.pointerId)) {
-        g.lineTo(...xy(e))
-        g.stroke()
-      }
-    }
-    pad.onpointerup = pad.onpointercancel = () => {
-      active = false
-    }
     elm('#erase').onclick = reset
     elm('#skip').onclick = next
     reset()
@@ -973,7 +1041,12 @@ export function learn(
         feedback('已达到 600 字上限。')
         return false
       }
-      chosen.push({ char: targets[i], bitmap: crop(pad, box, 120 / Math.max(box.w, box.h)) })
+      if (board.limitReached || board.active) return false
+      chosen.push({
+        char: targets[i],
+        bitmap: crop(pad, box, 120 / Math.max(box.w, box.h)),
+        trace: board.read(),
+      })
       feedback()
       next()
       return true
@@ -999,7 +1072,7 @@ export function learn(
     const ctl = new AbortController()
     dialog(
       '学习字迹',
-      '<p>点击下方字形可排除错字或残缺的笔画。</p><div class="sample-grid"></div><div class="hrow"><span id="selected" class="hint"></span><button id="add-more" class="link">继续采集</button></div><label for="style-name">字迹名称</label><input id="style-name" maxlength="24" class="text-input"><label class="check"><input type="checkbox" id="deep">使用 DINOv2 视觉大模型对比字形结构（额外下载约 91 MB，推荐电脑使用）</label><label class="check"><input type="checkbox" id="remember">把字形和风格参数保存在此浏览器中</label><p class="hint">未采集的汉字将根据样本推断笔形。样本越少，结果越接近基础字体。</p><div role="status" id="log" hidden></div>',
+      '<p>点击下方字形可排除错字或残缺的笔画。</p><div class="sample-grid"></div><div class="hrow"><span id="selected" class="hint"></span><button id="add-more" class="link">继续采集</button></div><label for="style-name">字迹名称</label><input id="style-name" maxlength="24" class="text-input"><label class="check"><input type="checkbox" id="deep">使用 DINOv2 视觉大模型对比字形结构（额外下载约 91 MB，推荐电脑使用）</label><label class="check"><input type="checkbox" id="remember">把字形、分笔轨迹和风格参数保存在此浏览器中</label><p class="hint">未采集的汉字将根据样本推断笔形。样本越少，结果越接近基础字体。</p><div role="status" id="log" hidden></div>',
       true,
       () => {
         ctl.abort()
@@ -1032,15 +1105,47 @@ export function learn(
       engine.value = previous.refinement.engine
     if (previous?.mode === 'deep') elm<HTMLInputElement>('#deep').checked = true
     const active = new Set(chosen)
+    const included = new Set(joins)
+    if (joins.length) {
+      const extra = document.createElement('div')
+      extra.className = 'join-list'
+      elm('.sample-grid').after(extra)
+      for (const sample of joins) {
+        const tile = button(
+          '',
+          () => {
+            if (included.has(sample)) included.delete(sample)
+            else included.add(sample)
+            tile.setAttribute('aria-pressed', String(included.has(sample)))
+            count()
+          },
+          '',
+          extra,
+        )
+        tile.setAttribute('aria-pressed', 'true')
+        tile.append(
+          joinThumbnail(sample),
+          document.createTextNode(sample.text + ' · ' + joinDescription(sample)),
+        )
+      }
+      if (!chosen.length) {
+        elm('.sample-grid').hidden = true
+        elm('#content p').textContent = '点击可排除片段。只要文稿中出现相同内容，就会复用原笔迹。'
+        elm('#remember').closest('label')!.nextElementSibling!.textContent =
+          '这些片段单独保存，不会剪开成单字参与训练。'
+      }
+    }
     function count() {
       elm('#selected').textContent = '已选 ' + active.size + ' / ' + chosen.length + ' 个字'
+      if (joins.length)
+        elm('#selected').textContent =
+          (chosen.length ? active.size + ' 个字 · ' : '') + included.size + ' 段连笔'
       const n = distinctHan([...active]).length
       controls.hidden = n === 0
       const deep = elm<HTMLInputElement>('#deep')
       deep.closest('label')!.hidden = n === 0
       if (!n) deep.checked = false
-      const symbols = new Set([...active].map((x) => x.char).filter((c) => symbolSet.includes(c)))
-        .size
+      const symbols = new Set([...active].map((x) => x.char).filter((c) => symbolSet.includes(c))).size
       symbolInfo.hidden = symbols === 0
       if (symbols >= 8) {
         const groups = mathSplit(symbols)
@@ -1116,6 +1221,7 @@ export function learn(
     count()
     elm('#add-more').onclick = () => {
       chosen = chosen.filter((item) => active.has(item))
+      joins.splice(0, joins.length, ...joins.filter((s) => included.has(s)))
       example = name.value
       start()
     }
@@ -1129,8 +1235,8 @@ export function learn(
     const apply = button(
       '学习并应用',
       async () => {
-        if (!active.size) {
-          feedback('请至少选择一个字。')
+        if (!active.size && !included.size) {
+          feedback('请至少选择一个字或一个连笔片段。')
           return
         }
         const deep = elm<HTMLInputElement>('#deep').checked,
@@ -1156,8 +1262,12 @@ export function learn(
             base,
           )
           if (ctl.signal.aborted) return
+          style.handSpacing = inferSpacing([...active]) ?? previous?.handSpacing
+          style.joins = joins.filter((sample) => included.has(sample))
+          style.joinsDisabled = previous?.joinsDisabled ?? false
           let note =
             '已应用「' + style.name + '」，共 ' + Object.keys(style.variants).length + ' 种字形。'
+          if (included.size) note = '已应用「' + style.name + '」，包含 ' + included.size + ' 段连笔。'
           if (style.math) note += '点「对照字迹」查看公式自测。'
           if (style.check)
             note +=
@@ -1189,7 +1299,8 @@ export function learn(
       'primary',
     )
   }
-  if (symbolsFirst) pad(true)
+  if (joinedFirst) joinPad()
+  else if (symbolsFirst) pad(true)
   else if (previous) pad()
   else start()
 }

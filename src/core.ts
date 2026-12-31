@@ -1,3 +1,5 @@
+import type { Fallback, ReviewPlan } from './proof.ts'
+import type { JoinSample, Strokes } from './joins.ts'
 export const bases = {
   j2: '清松手写 2',
   yo: '悠哉体',
@@ -30,8 +32,17 @@ export type ComparisonGlyph = {
 }
 export type InkStyle = {
   base: Base
+  handSpacing?: import('./hand-spacing.ts').HandSpacing
+  joins?: JoinSample[]
+  joinsDisabled?: boolean
+  traces?: Record<string, (Strokes | null)[]>
+  printChoices?: Record<string, Fallback>
   math?: {
     params: number[]
+    learned?: Record<string, number[]>
+    predictionPaused?: boolean
+    predictionUnavailable?: boolean
+    modelCheck?: { train: number; valid: number; before: number; after: number; accepted: boolean }
     disabled?: boolean
     tuning: TuneReport
     audit: { char: string; before: number; after: number; initial: string; prediction: string }[]
@@ -99,7 +110,13 @@ export type Figure = {
   mode: 'sketch' | 'original'
   demo?: boolean
 }
-export type Sheet = { name: string; text: string; figures: Figure[]; sourcePDF?: File }
+export type Sheet = {
+  name: string
+  text: string
+  figures: Figure[]
+  sourcePDF?: File
+  review?: ReviewPlan
+}
 export type Box = { x: number; y: number; w: number; h: number }
 export type Progress = (label: string) => void
 export const limit = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -174,9 +191,7 @@ export function useCompleteFonts() {
   starters = false
 }
 export const fontFamily = (base: Base) =>
-  starters && base === 'j2'
-    ? 'Intro,Extra,serif'
-    : '"' + base + '", "yo", "KaiTi", "STKaiti", serif'
+  starters && base === 'j2' ? 'Intro,Extra,serif' : '"' + base + '", "yo", "KaiTi", "STKaiti", serif'
 export async function loadBase(base: Base) {
   useCompleteFonts()
   if ((await document.fonts.load('48px "' + base + '"', '写')).length === 0)

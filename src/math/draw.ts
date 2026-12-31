@@ -1,6 +1,7 @@
 import { fontFamily, han, limit, random, type InkStyle, type Settings } from '../core.ts'
 import { adapt } from '../style.ts'
 import { paths } from './paths.ts'
+import { joinIndex, mathMatch, paintJoin } from '../joins.ts'
 import { type FormulaBox, type Mark } from './box.ts'
 
 const pathCache = new Map<string, Path2D>()
@@ -43,14 +44,14 @@ export function letter(
   params: number[],
   upright = false,
 ) {
-  const [weight, shear, aspect, angle] = params
+  const [weight, shear, aspect, angle, sy = 1, tx = 0, ty = 0] = params
   const variable = /^[A-Za-z0-9\p{Script=Greek}ℏℓ]$/u.test(c)
   const k = variable ? aspect : 1
   const m = variable ? (upright ? shear * 0.4 : shear) : 0
   g.save()
-  g.translate(w / 2, h / 2)
+  g.translate(w / 2 + tx * em, h / 2 + ty * em)
   g.rotate(angle)
-  g.transform(k, 0, -m, 1, 0, 0)
+  g.transform(k, 0, -m, sy, 0, 0)
   g.translate(-w / 2, -h / 2)
   g.lineCap = 'round'
   g.lineJoin = 'round'
@@ -151,8 +152,7 @@ export function drawMath(
   const rand = random(seed >>> 0),
     a = s.natural / 100,
     jitter = () => (rand() - 0.5) * a
-  const p =
-    s.style?.math && !s.style.math.disabled ? s.style.math.params : startingPen(s.style, s.base)
+  const p = s.style?.math && !s.style.math.disabled ? s.style.math.params : startingPen(s.style, s.base)
   const style = s.style
   g.save()
   g.fillStyle = color
@@ -161,7 +161,30 @@ export function drawMath(
   g.lineJoin = 'round'
   g.font = '100px ' + fontFamily(style?.base ?? s.base)
   g.translate(x, axis)
-  for (const m of b.marks) {
+  const joined = joinIndex(style)
+  let next = 0
+  for (const [i, m] of b.marks.entries()) {
+    if (joined) {
+      const hit = i >= next ? mathMatch(joined, b.marks, i, seed + i) : undefined
+      if (hit) {
+        next = i + hit.length
+        const block = b.marks.slice(i, next)
+        const last = block[block.length - 1]
+        const top = Math.min(...block.map((v) => v.y)),
+          bottom = Math.max(...block.map((v) => v.y + v.h))
+        paintJoin(
+          g,
+          hit.sample,
+          { x: m.x * em, y: top * em, w: (last.x + last.w - m.x) * em, h: (bottom - top) * em },
+          color,
+          m.em * em * p[0] * 0.9,
+        )
+      }
+      if (i < next) {
+        for (let k = 0; k < (style?.variants[m.char]?.length ? 6 : 7); k++) rand()
+        continue
+      }
+    }
     const u = m.em * em,
       w = m.w * em,
       h = m.h * em,
@@ -171,10 +194,7 @@ export function drawMath(
     if (m.type === 'glyph') {
       const stretch = h > 1.2 * u && '(){}[]|‖⟨⟩'.includes(c)
       const variation = stretch ? 0 : 1
-      g.translate(
-        w / 2 + jitter() * 0.049 * u * variation,
-        h / 2 + jitter() * 0.058 * u * variation,
-      )
+      g.translate(w / 2 + jitter() * 0.049 * u * variation, h / 2 + jitter() * 0.058 * u * variation)
       g.rotate(jitter() * 0.108 * variation)
       const k = 1 + jitter() * 0.086 * variation
       g.scale(k, k)
@@ -197,13 +217,21 @@ export function drawMath(
         g.drawImage(adapt(c, style, color, 0), -0.57 * u, -0.57 * u, 1.14 * u, 1.14 * u)
       } else {
         g.translate(-w / 2, -h / 2)
+        const pen =
+          (!style?.math?.disabled && !style?.math?.predictionPaused && style?.math?.learned?.[c]) || p
         letter(
           g,
           c,
           w,
           h,
           u,
-          [p[0] * (1 + jitter() * 0.105), p[1] + jitter() * 0.055, p[2], stretch ? 0 : p[3]],
+          [
+            pen[0] * (1 + jitter() * 0.105),
+            pen[1] + jitter() * 0.055,
+            pen[2],
+            stretch ? 0 : pen[3],
+            ...pen.slice(4),
+          ],
           m.upright,
         )
       }

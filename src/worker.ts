@@ -1,10 +1,11 @@
 import * as ort from 'onnxruntime-web/wasm'
+import { topClasses } from './proof.ts'
 import type { Job } from './inference.ts'
 ort.env.wasm.numThreads = 1
 ort.env.wasm.proxy = false
 ort.env.wasm.wasmPaths = new URL('./assets/', import.meta.url).href
 ort.env.logLevel = 'error'
-type Model = Exclude<Job, 'formula'> | 'mfrenc' | 'mfrdec'
+type Model = Exclude<Job, 'formula' | 'tiles'> | 'mfrenc' | 'mfrdec'
 const sessions = new Map<Model, ort.InferenceSession>()
 async function getSession(name: Model) {
   const hit = sessions.get(name)
@@ -75,10 +76,13 @@ self.onmessage = ({
         self.postMessage({ id, output }, { transfer: [output.buffer] })
         return
       }
-      const session = await getSession(name)
+      const session = await getSession(name === 'tiles' ? 'ocr' : name)
       const inputs = { [session.inputNames[0]]: new ort.Tensor('float32', data, dims) }
       const result = await session.run(inputs)
-      const output = result[session.outputNames[0]].data as Float32Array
+      const tensor = result[session.outputNames[0]]
+      const raw = tensor.data as Float32Array
+      const output = name === 'tiles' ? topClasses(raw, tensor.dims.at(-1)!) : raw
+      if (name === 'tiles') tensor.dispose()
       self.postMessage({ id, output }, { transfer: [output.buffer] })
     } catch (e) {
       console.error(e)

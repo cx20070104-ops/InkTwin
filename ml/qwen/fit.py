@@ -11,6 +11,7 @@ from episodes import Episodes
 from fetch import WORK, REV
 from metrics import Evaluator, grid, summarize, save_csv
 from network import Teacher, warp
+from continuity import continuity_loss, ink_metrics, check_continuity, centerline_loss
 
 
 def render(batch, flow=None, pen=None):
@@ -38,6 +39,8 @@ def objective(batch, flow, pen, params):
         flow[:, :, :, 1:] - flow[:, :, :, :-1]
     ).square().mean()
     deviation = (flow - batch["prior"].reshape_as(flow)).square().mean()
+    extra = params.get('continuity', 0)
+    skeleton = params.get('skeleton', 0)
     return (
         shape(4)
         + 0.55 * shape(2)
@@ -47,6 +50,8 @@ def objective(batch, flow, pen, params):
         + params["edge"] * F.l1_loss(edge, edge_true)
         + 0.01 * smooth
         + params["anchor"] * deviation
+        + (extra * continuity_loss(image, y) if extra else 0)
+        + (skeleton * centerline_loss(image, y) if skeleton else 0)
     )
 
 
@@ -102,6 +107,36 @@ def decide(current, baseline, best, params):
     return loss, keep, settings, reason
 
 
+def readable_decision(current, baseline, parent, best, settings):
+    """Never select fewer correct dev glyphs than the starting model.
+
+    The auxiliary classifier is not involved in validation. Changing its
+    weight only affects the next training round, never the test scores.
+    """
+    cost, keep, update, reason = decide(current, baseline, best, settings)
+    a, b = current["total"], parent["total"]
+    lost = a["ocr"] < b["ocr"] - 1e-9
+    drift = (
+        a["density"] > b["density"] * 1.002
+        or a["chamfer"] > b["chamfer"] * 1.01
+        or a["ssim"] < b["ssim"] - .001
+        or any(current["faces"][k]["density"] > v["density"] * 1.018
+               for k, v in parent["faces"].items())
+    )
+    if lost or drift:
+        update = settings.copy()
+        update["lr"] *= .62
+        if lost:
+            update["content"] = min(.18, settings["content"] * 1.4)
+            reason = "识字数低于起点，回退并提高内容损失权重"
+        else:
+            update["content"] = max(.001, settings["content"] * .65)
+            update["edge"] = min(2., settings["edge"] * 1.15)
+            reason = "笔形偏离起点，回退并降低内容损失权重"
+        keep = False
+    return cost, keep, update, reason
+
+
 def json_file(path, payload):
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + chr(10))
 
@@ -147,6 +182,10 @@ def report(path, history):
 
 
 def train(args):
+    if args.skeleton < 0 or (args.skeleton and args.continuity is None):
+        raise ValueError('Skeleton training requires continuity checks and a nonnegative weight')
+    if args.continuity is not None and (not args.resume_teacher or not args.reader or args.continuity < 0):
+        raise ValueError('Continuity trials need a parent, reader and nonnegative weight')
     torch.set_num_threads(3)
     cv2.setNumThreads(1)
     torch.manual_seed(args.seed)
@@ -161,10 +200,18 @@ def train(args):
     trainset = Episodes("train", args.device, paired=args.paired)
     dev = Episodes("dev", args.device)
     batch = dev.fixed()
-    if args.distill:
+    if args.adapter_only and (not args.resume_teacher or args.distill or args.frozen):
+        raise ValueError("Use --adapter-only with a trained teacher and trainable LoRA")
+    reader = None
+    if args.reader:
+        from content import load
+        reader = load(args.reader, trainset.chars, args.device)
+    if args.distill or args.resume_teacher:
         from evaluate import load_teacher
 
-        model = load_teacher(args.distill, args.device)
+        if args.distill and args.resume_teacher:
+            raise ValueError("Choose distillation or continuation")
+        model = load_teacher(args.distill or args.resume_teacher, args.device)
         args.local = model.decoder.adjust is not None
     else:
         model = Teacher(calibrated=not args.uncalibrated, local=args.local).to(args.device)
@@ -172,6 +219,18 @@ def train(args):
     json_file(dest / "args.json", vars(args))
     if args.frozen:
         model.qwen.requires_grad_(False)
+    if args.adapter_only:
+        # Avoid a newly fitted decoder masking the effect of the Qwen update.
+        model.readout.requires_grad_(False)
+        model.decoder.requires_grad_(False)
+        with torch.no_grad():
+            trainset.shared["initial_style"] = torch.cat([
+                model.embed(residual, attention)
+                for residual, attention in zip(
+                    trainset.shared["residual"].split(16),
+                    trainset.shared["attention"].split(16),
+                )
+            ]).detach()
     with torch.no_grad():
         h = model.qwen(batch["residual"], batch["attention"], False)
         cosine = F.cosine_similarity(h, batch["reference"], dim=-1).mean().item()
@@ -189,8 +248,15 @@ def train(args):
             {"params": list(model.readout.parameters()), "scale": 0.6},
             {"params": list(model.decoder.parameters()), "scale": 1.0},
         ]
+    if args.adapter_only:
+        groups = groups[:1]
     opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=0.01)
     settings = dict(lr=args.lr, density=1.5, ink=2.0, edge=0.65, anchor=0.008)
+    if reader is not None:
+        settings["content"] = args.content
+    if args.continuity is not None:
+        settings['continuity'] = args.continuity
+        settings['skeleton'] = args.skeleton
     checkpoint(dest / "initial.pt", model, opt, 0)
     path = dest / "initial.pt"
     best = 1.0
@@ -199,11 +265,25 @@ def train(args):
     y = batch["truth"].cpu().numpy()
     legacy = render(batch).cpu().numpy()
     evaluator = Evaluator(dev.labels, y)
+    def measure(image):
+        values, recognized = evaluator.evaluate(image)
+        if args.continuity is not None:
+            values.update(ink_metrics(image, y))
+        return values, recognized
     baseline = {}
     for name, im in [("base", x), ("transfer", legacy)]:
-        values, ocr = evaluator.evaluate(im)
+        values, ocr = measure(im)
         baseline[name] = summarize(values, dev.names)
         save_csv(dest / (name + ".csv"), evaluator.labels, dev.names, values, ocr)
+    if args.resume_teacher:
+        with torch.no_grad():
+            start_pred = render(batch, *model(batch)[:2]).cpu().numpy()
+        values, ocr = measure(start_pred)
+        baseline["parent"] = summarize(values, dev.names)
+        save_csv(dest / "parent.csv", evaluator.labels, dev.names, values, ocr)
+        np.save(dest / "parent.npy", start_pred)
+        best = score(baseline["parent"]["total"], baseline["transfer"]["total"])
+        log("parent", args.resume_teacher, "score", best, baseline["parent"]["total"])
     json_file(dest / "baseline.json", baseline)
     log("Qwen parity", cosine, "samples", len(trainset), "baseline", baseline["transfer"]["total"])
     for epoch in range(1, args.rounds + 1):
@@ -212,12 +292,19 @@ def train(args):
         model.train()
         for group in opt.param_groups:
             group["lr"] = settings["lr"] * group["scale"]
-        losses, grad_records = [], []
+        losses, grad_records, content_losses = [], [], []
         for step in range(args.steps):
             t = trainset.draw(rng, args.batch, args.queries)
             opt.zero_grad(set_to_none=True)
             flow, pen, z = model(t)
             loss = objective(t, flow, pen, settings)
+            if args.adapter_only:
+                loss = loss + args.style_anchor * F.mse_loss(z, t["initial_style"])
+            if reader is not None:
+                logits = reader(render(t, flow, pen))
+                ce = F.cross_entropy(logits, t["char_index"])
+                content_losses.append(ce.detach())
+                loss = loss + settings["content"] * ce
             if args.distill:
                 loss = loss + model.distillation_loss(t, flow, z)
             elif args.paired:
@@ -248,9 +335,18 @@ def train(args):
                 agreement = float(F.cosine_similarity(z, batch["teacher_style"]).mean().item())
             else:
                 off = render(batch, *model(batch, "frozen")[:2]).cpu().numpy()
-        values, ocr = evaluator.evaluate(pred)
+        values, ocr = measure(pred)
         metrics = summarize(values, dev.names)
-        cost, keep, updated, reason = decide(metrics, baseline["transfer"], best, settings)
+        if args.resume_teacher and reader is not None:
+            cost, keep, updated, reason = readable_decision(
+                metrics, baseline["transfer"], baseline["parent"], best, settings
+            )
+        else:
+            cost, keep, updated, reason = decide(metrics, baseline["transfer"], best, settings)
+        if args.continuity is not None:
+            keep, updated, reason = check_continuity(
+                metrics, baseline['parent'], keep, settings, updated, reason
+            )
         record = dict(
             round=epoch,
             start_from=path.parent.name if path.name != "initial.pt" else "initial",
@@ -263,6 +359,8 @@ def train(args):
             metrics=metrics,
             parity_cosine=cosine,
         )
+        if content_losses:
+            record["reader_loss"] = float(torch.stack(content_losses).mean())
         if args.distill:
             record["student_teacher_cosine"] = agreement
         else:
@@ -327,4 +425,11 @@ if __name__ == "__main__":
     parser.add_argument("--distill", metavar="TEACHER")
     parser.add_argument("--contrast", type=float, default=0.035)
     parser.add_argument("--lora-scale", type=float, default=0.34)
+    parser.add_argument("--reader", help="Frozen training-only classifier from content.py")
+    parser.add_argument("--content", type=float, default=.04)
+    parser.add_argument("--resume-teacher", help="Continue from a selected Qwen checkpoint")
+    parser.add_argument("--adapter-only", action="store_true")
+    parser.add_argument("--style-anchor", type=float, default=.018)
+    parser.add_argument('--continuity', type=float, help='Directional ink loss. Zero is the matched control.')
+    parser.add_argument('--skeleton', type=float, default=0., help='Symmetric soft centerline coverage weight.')
     train(parser.parse_args())

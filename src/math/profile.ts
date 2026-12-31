@@ -52,10 +52,19 @@ export async function buildProfile(
     }
   }
   const variants: InkStyle['variants'] = {}
-  for (const { char, bitmap } of samples) {
+  const traces: NonNullable<InkStyle['traces']> = {}
+  for (const { char, bitmap, trace } of samples) {
     const group = (variants[char] ??= [])
-    if (group.length < 5) group.push(bitmap)
+    if (group.length < 5) {
+      if (trace) {
+        const shots = (traces[char] ??= [])
+        while (shots.length < group.length) shots.push(null)
+        shots.push(trace)
+      }
+      group.push(bitmap)
+    }
   }
+  style.traces = Object.keys(traces).length ? traces : undefined
   style.variants = variants
   style.math = await fitSymbols(style, report, signal)
   return style

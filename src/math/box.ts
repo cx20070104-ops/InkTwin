@@ -7,6 +7,8 @@ export type Mark = {
   type: 'glyph' | 'rule' | 'root' | 'vec' | 'both' | 'left' | 'hat' | 'wave' | 'dot' | 'ddot'
   char: string
   upright?: boolean
+  // Only direct glyph siblings in the same row may share handwriting.
+  sameRow?: boolean
   x: number
   y: number
   w: number
@@ -77,16 +79,7 @@ export function metrics(c: string) {
   if (relation.includes(c) || binary.includes(c)) {
     w = '⟶⟵'.includes(c) ? 1.3 : '→←↔↦⇔⇒⇐'.includes(c) ? 0.96 : 0.55
     side = relation.includes(c) ? 0.157 : 0.112
-    h =
-      c === '−'
-        ? 0.058
-        : c === '='
-          ? 0.245
-          : '·'.includes(c)
-            ? 0.105
-            : '≡≈∼'.includes(c)
-              ? 0.32
-              : 0.52
+    h = c === '−' ? 0.058 : c === '=' ? 0.245 : '·'.includes(c) ? 0.105 : '≡≈∼'.includes(c) ? 0.32 : 0.52
     if (c === '·') {
       w = 0.105
       side = 0.105
@@ -159,9 +152,7 @@ function fence(child: FormulaBox, l: string, r: string) {
 function matrix(env: string, rows: Node[][], depth: number) {
   const cells = rows.map((r) => r.map((c) => layout(c, depth + 1)))
   const columns = Math.max(...cells.map((r) => r.length))
-  const widths = Array.from({ length: columns }, (_, j) =>
-    Math.max(...cells.map((r) => r[j]?.w ?? 0)),
-  )
+  const widths = Array.from({ length: columns }, (_, j) => Math.max(...cells.map((r) => r[j]?.w ?? 0)))
   const tops = cells.map((r) => Math.max(0.4, ...r.map((c) => c.top)))
   const bottoms = cells.map((r) => Math.max(0.31, ...r.map((c) => c.bottom)))
   const h = tops.reduce((n, t, i) => n + t + bottoms[i], 0) + (cells.length - 1) * 0.42
@@ -204,8 +195,11 @@ function layout(n: Node, depth = 0): FormulaBox {
       return b
     case 'row': {
       let x = 0
-      for (const a of n.items) {
+      for (const [index, a] of n.items.entries()) {
         const c = child(a)
+        const prev = n.items[index - 1]
+        if (a.kind === 'glyph' && prev?.kind === 'glyph' && prev.upright === a.upright)
+          c.marks[0].sameRow = true
         put(b, c, Math.max(0, x))
         x += c.w
       }
@@ -233,8 +227,7 @@ function layout(n: Node, depth = 0): FormulaBox {
       const lead = Math.max(0.56, (o?.w ?? 0) * 0.56 + 0.25),
         top = -Math.max(0.43, rad.top) - 0.145,
         low = Math.max(0.34, rad.bottom) + 0.06
-      if (o)
-        put(b, o, lead - 0.225 - o.w * 0.56, Math.min(-0.19, top * 0.37) - o.bottom * 0.56, 0.56)
+      if (o) put(b, o, lead - 0.225 - o.w * 0.56, Math.min(-0.19, top * 0.37) - o.bottom * 0.56, 0.56)
       mark('root', lead - 0.55, top, rad.w + 0.74, low - top)
       put(b, rad, lead + 0.058)
       b.w += 0.05

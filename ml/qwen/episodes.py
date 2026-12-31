@@ -128,6 +128,10 @@ class Episodes:
         )
         result["query"] = torch.from_numpy(x[:, :, None]).to(self.device)
         result["truth"] = torch.from_numpy(y.reshape(-1, 1, 48, 48)).to(self.device)
+        if self.split == "train":
+            result["char_index"] = torch.as_tensor(
+                np.asarray(queries).reshape(-1), dtype=torch.long, device=self.device
+            )
         result["prior"] = self.legacy(result["code"], result["query"])
         return result
 

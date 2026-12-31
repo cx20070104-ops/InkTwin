@@ -9,10 +9,13 @@ export function unpack(data: ArrayBuffer, sizes: number[][]): Layer[] {
   const take = (n: number) => raw.subarray(k, (k += n))
   return sizes.map(([a, b]) => ({ weight: take(a * b), bias: take(b) }))
 }
-export function loader(file: string, init: (data: ArrayBuffer) => void) {
+export function loader(file: string, init: (data: ArrayBuffer) => void, timeoutMs?: number) {
   let pending: Promise<void> | undefined
   return () =>
-    (pending ??= fetch(file)
+    (pending ??= fetch(
+      file,
+      timeoutMs && AbortSignal.timeout ? { signal: AbortSignal.timeout(timeoutMs) } : undefined,
+    )
       .then(async (r) => {
         if (!r.ok) throw Error('字迹迁移模型下载失败，请检查网络后重试。')
         init(await r.arrayBuffer())
