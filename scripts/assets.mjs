@@ -1,6 +1,5 @@
-import { mkdir, readFile, writeFile, rename, rm, stat } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises'
+import { fetchAsset } from './download.mjs'
 import subset from 'subset-font'
 import { parse } from 'yaml'
 const cache = '.local/assets/'
@@ -77,33 +76,10 @@ export async function assets() {
   for (const dir of [fonts, cache, cache + 'ready']) await mkdir(dir, { recursive: true })
   const out = cache + 'ready/'
   for (const [path, url, hash] of resources) {
-    const valid = async (p) =>
-      createHash('sha256')
-        .update(await readFile(p))
-        .digest('hex') === hash
-    if (!(await valid(path).catch(() => false))) {
-      console.log('Downloading', path)
-      execFileSync(
-        'curl',
-        [
-          '-fLsS',
-          '--retry',
-          '4',
-          '--retry-all-errors',
-          '--max-time',
-          '480',
-          url,
-          '-o',
-          path + '.part',
-        ],
-        { stdio: 'inherit' },
-      )
-      if (!(await valid(path + '.part'))) throw Error('Integrity check failed: ' + path)
-      await rename(path + '.part', path)
-    }
+    const changed = await fetchAsset(path, url, hash)
     if (path.endsWith('.ttf')) {
       const file = out + path.split('/').pop().replace('.ttf', '.woff2')
-      if (!(await stat(file).catch(() => false))) {
+      if (changed || !(await stat(file).catch(() => false))) {
         console.log('Compressing', file)
         await writeFile(
           file + '.tmp',

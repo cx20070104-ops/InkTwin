@@ -59,14 +59,14 @@ $$\begin{pmatrix}a&b\\c&d\end{pmatrix}$$
 
 ## 本地运行
 
-推荐 Node.js 24、npm 和 curl。终端在项目根目录运行以下命令。
+推荐 Node.js 24 和 npm。终端在项目根目录运行以下命令。
 
 ```sh
 npm ci --ignore-scripts
 npm run dev
 ```
 
-默认地址为 `http://127.0.0.1:5173/`。首次构建需要联网，从固定版本下载开源字体与模型，校验 SHA-256 后缓存在 `.local/`。若网络中断，可运行 `npm run assets` 重试。项目可在不支持符号链接的磁盘上安装。
+默认地址为 `http://127.0.0.1:5173/`。首次构建需要联网，通过 Node.js 内置的 fetch 从固定版本下载开源字体与模型，校验 SHA-256 后缓存在 `.local/`。若网络中断，可运行 `npm run assets` 重试。项目可在不支持符号链接的磁盘上安装。
 
 ```sh
 npm run check
