@@ -77,27 +77,6 @@ export function paint(page: Page, s: Settings, scale = 1.5) {
     const { text, size, y } = r
     let x = r.x
     const emphasis = r.type === 'title' || r.type === 'heading'
-    if (emphasis) {
-      const start = x - size * 0.09,
-        stop = x + r.width + size * 0.06
-      g.save()
-      g.lineCap = 'round'
-      g.lineWidth = size * (r.type === 'title' ? 0.29 : 0.22)
-      g.strokeStyle = r.type === 'title' ? '#ffe696' : '#bde9d8'
-      g.beginPath()
-      g.moveTo(start, y + size * 0.28)
-      g.quadraticCurveTo((start + stop) / 2, y + size * 0.36, stop, y + size * 0.26)
-      g.stroke()
-      if (r.type === 'title') {
-        g.strokeStyle = s.color
-        g.lineWidth = 2.4
-        g.beginPath()
-        g.moveTo(start - size * 0.12, y + size * 0.65)
-        g.quadraticCurveTo(x + r.width * 0.55, y + size * 0.53, stop + size * 0.3, y + size * 0.61)
-        g.stroke()
-      }
-      g.restore()
-    }
     const color = r.type === 'question' ? '#a14933' : s.color
     g.fillStyle = color
     g.strokeStyle = color
